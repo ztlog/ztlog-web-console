@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import TagSelector from '@/components/TagSelector';
+import AlertMessage from '@/components/AlertMessage';
 
 interface FlatCategory {
   cateNo: number;
@@ -108,7 +109,7 @@ export default function PostSettingsDrawer({
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
           <div>
             <h3 id="post-settings-category-label" className="mb-2 text-sm font-semibold tracking-wider uppercase text-text">카테고리</h3>
-            {categoryError && <p className="mb-2 text-xs text-danger" role="alert">{categoryError}</p>}
+            {categoryError && <AlertMessage message={categoryError} />}
             <select
               aria-labelledby="post-settings-category-label"
               value={selectedCateNo ?? ''}

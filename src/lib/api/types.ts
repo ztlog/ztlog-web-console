@@ -55,12 +55,15 @@ export interface PaginatedResponse<T> {
   page?: number;
 }
 
-export function pageItems<T>(data: PaginatedResponse<T>): T[] {
+export function pageItems<T>(data: PaginatedResponse<T> | T[]): T[] {
+  // 래퍼 없이 배열을 그대로 반환하는 엔드포인트도 있어 배열 응답을 먼저 처리한다.
+  if (Array.isArray(data)) return data;
   return data.content ?? data.list ?? [];
 }
 
 export function pageTotalElements<T>(data: PaginatedResponse<T>, fallback: number): number {
-  return data.totalElements ?? data.count ?? data.totalCount ?? fallback;
+  // 백엔드의 count는 페이지 크기 상수(PAGE_LIST_SIZE)라 전체 개수로 쓰면 안 된다.
+  return data.totalElements ?? data.totalCount ?? fallback;
 }
 
 export function pageTotalPages<T>(data: PaginatedResponse<T>, itemCount: number): number {

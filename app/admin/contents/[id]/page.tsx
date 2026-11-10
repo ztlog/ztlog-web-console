@@ -19,7 +19,8 @@ import BlogPreview from '@/components/BlogPreview';
 export default function PostEditPage() {
   const params = useParams();
   const router = useRouter();
-  const ctntNo = Number(params.id);
+  // Number('')는 0이 되어 isNaN 가드를 통과하므로 양의 정수 형태만 허용한다.
+  const ctntNo = typeof params.id === 'string' && /^[1-9]\d*$/.test(params.id) ? Number(params.id) : NaN;
 
   const [post, setPost] = useState<Content | null>(null);
   const [title, setTitle] = useState('');

@@ -65,6 +65,9 @@ export default function TipTapEditor({ value, onChange, disabled = false, placeh
   const [imageUrl, setImageUrl] = useState('');
   const [imageAlt, setImageAlt] = useState('');
   const imageUrlInputRef = useRef<HTMLInputElement>(null);
+  // 에디터가 마지막으로 내보낸 마크다운. 부모를 거쳐 되돌아온 value와 비교해
+  // 외부에서 바뀐 값(초안 복원, 서버 데이터 로드 등)일 때만 setContent를 실행한다.
+  const lastEmittedRef = useRef(value);
 
   const editor = useEditor({
     extensions: [
@@ -87,14 +90,16 @@ export default function TipTapEditor({ value, onChange, disabled = false, placeh
       },
     },
     onUpdate: ({ editor }) => {
-      onChange(editor.storage.markdown.getMarkdown());
+      const markdown = editor.storage.markdown.getMarkdown();
+      lastEmittedRef.current = markdown;
+      onChange(markdown);
     },
   });
 
   useEffect(() => {
-    if (editor && value !== editor.storage.markdown.getMarkdown()) {
-      editor.commands.setContent(value, { emitUpdate: false });
-    }
+    if (!editor || value === lastEmittedRef.current) return;
+    lastEmittedRef.current = value;
+    editor.commands.setContent(value, { emitUpdate: false });
   }, [editor, value]);
 
   const openLinkInput = useCallback(() => {
