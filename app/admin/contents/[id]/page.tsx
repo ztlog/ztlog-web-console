@@ -8,7 +8,6 @@ import { Content } from '@/lib/api/types';
 import TipTapEditor from '@/components/TipTapEditor';
 import { flattenCategories } from '@/lib/utils/category';
 import { markdownToPlainText } from '@/lib/utils/text';
-import DOMPurify from 'dompurify';
 import { useCategoryList } from '@/lib/hooks/useCategoryList';
 import { useDraftAutosave, hasUnsavedContent } from '@/lib/hooks/useDraftAutosave';
 import AlertMessage from '@/components/AlertMessage';
@@ -113,12 +112,11 @@ export default function PostEditPage() {
     setSaving(true);
     setError('');
     try {
-      const safeBody = typeof window !== 'undefined' ? DOMPurify.sanitize(body) : body;
       await contentsApi.update({
         ctntNo,
         title: title.trim(),
         subTitle,
-        body: safeBody,
+        body,
         cateNo: selectedCateNo,
         tags: selectedTags.map(tagNo => ({ tagNo })),
       });
