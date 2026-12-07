@@ -8,8 +8,12 @@ export const authApi = {
   logout: (): Promise<ApiResponse<void>> =>
     api.post('/v1/user/logout', {}),
 
-  signup: (username: string, password: string): Promise<ApiResponse<void>> =>
-    api.post('/v1/user/signup', { username, password }),
+  signup: (userId: string, username: string, password: string): Promise<ApiResponse<void>> =>
+    api.post('/v1/user/signup', { userId, username, password }),
+
+  /** 가입 신청(PENDING) 계정을 승인한다. */
+  approve: (userNo: number): Promise<ApiResponse<void>> =>
+    api.patch(`/v1/user/${userNo}/approve`, {}),
 
   withdraw: (): Promise<ApiResponse<void>> =>
     api.delete('/v1/user/withdraw'),

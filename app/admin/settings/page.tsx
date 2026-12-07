@@ -8,6 +8,12 @@ import { AuthExpiredError } from '@/lib/api/client';
 export default function SettingsPage() {
   const { logout } = useAuth();
 
+  // 가입 승인 state
+  const [approveUserNo, setApproveUserNo] = useState('');
+  const [approveLoading, setApproveLoading] = useState(false);
+  const [approveError, setApproveError] = useState('');
+  const [approveSuccess, setApproveSuccess] = useState('');
+
   // Withdraw state
   const [showWithdrawConfirm, setShowWithdrawConfirm] = useState(false);
   const [withdrawConfirmText, setWithdrawConfirmText] = useState('');
@@ -21,6 +27,31 @@ export default function SettingsPage() {
       // 로그아웃 API가 실패해도 로컬 토큰은 제거한다.
     }
     logout();
+  }
+
+  async function handleApprove(e: React.FormEvent) {
+    e.preventDefault();
+    setApproveError('');
+    setApproveSuccess('');
+    const userNo = approveUserNo.trim();
+    if (!/^[1-9]\d*$/.test(userNo)) {
+      setApproveError('승인할 사용자 번호를 숫자로 입력해 주세요.');
+      return;
+    }
+    setApproveLoading(true);
+    try {
+      await authApi.approve(Number(userNo));
+      setApproveSuccess(`사용자 #${userNo}의 가입을 승인했습니다.`);
+      setApproveUserNo('');
+    } catch (e) {
+      if (e instanceof AuthExpiredError) {
+        logout();
+      } else {
+        setApproveError(e instanceof Error ? e.message : '가입 승인에 실패했습니다.');
+      }
+    } finally {
+      setApproveLoading(false);
+    }
   }
 
   async function handleWithdraw() {
@@ -80,6 +111,44 @@ export default function SettingsPage() {
             </button>
           </div>
         </div>
+      </div>
+
+      {/* 가입 승인 */}
+      <div className="bg-card rounded-lg shadow-sm border border-border p-6">
+        <h3 className="text-base font-semibold text-text mb-1">가입 승인</h3>
+        <p className="text-text-light text-sm mb-5">
+          가입 신청한 계정은 승인 전까지 로그인할 수 없습니다. 승인할 사용자 번호를 입력하세요.
+        </p>
+        {approveError && (
+          <div role="alert" className="mb-4 px-4 py-3 bg-danger/10 border border-danger/20 rounded-lg text-sm text-danger">
+            {approveError}
+          </div>
+        )}
+        {approveSuccess && (
+          <div role="status" className="mb-4 px-4 py-3 bg-success/10 border border-success/20 rounded-lg text-sm text-success">
+            {approveSuccess}
+          </div>
+        )}
+        <form onSubmit={handleApprove} className="flex gap-2">
+          <label htmlFor="approve-user-no" className="sr-only">사용자 번호</label>
+          <input
+            id="approve-user-no"
+            type="text"
+            inputMode="numeric"
+            value={approveUserNo}
+            onChange={(e) => setApproveUserNo(e.target.value)}
+            placeholder="사용자 번호"
+            disabled={approveLoading}
+            className="w-40 px-4 py-2.5 border border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary disabled:opacity-50"
+          />
+          <button
+            type="submit"
+            disabled={approveLoading}
+            className="px-4 py-2.5 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {approveLoading ? '승인 중...' : '승인'}
+          </button>
+        </form>
       </div>
 
       {/* Session info */}
