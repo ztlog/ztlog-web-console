@@ -16,6 +16,8 @@ interface PostSettingsDrawerProps {
   heading: string;
   categories: FlatCategory[];
   categoryError?: string;
+  /** 카테고리 선택 아래에 보여줄 안내 문구 (예: 기존 카테고리를 불러오지 못한 경우) */
+  categoryHint?: string;
   selectedCateNo: number | null;
   onCateNoChange: (cateNo: number | null) => void;
   selectedTags: number[];
@@ -31,6 +33,7 @@ export default function PostSettingsDrawer({
   heading,
   categories,
   categoryError,
+  categoryHint,
   selectedCateNo,
   onCateNoChange,
   selectedTags,
@@ -42,6 +45,9 @@ export default function PostSettingsDrawer({
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const titleId = 'post-settings-drawer-heading';
+  const hintId = 'post-settings-category-hint';
+  // 백엔드가 게시물 등록·수정 시 cateNo를 필수로 검증하므로 선택 전에는 발행할 수 없다.
+  const categoryMissing = selectedCateNo === null;
 
   useEffect(() => {
     if (!open) return;
@@ -108,22 +114,32 @@ export default function PostSettingsDrawer({
 
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
           <div>
-            <h3 id="post-settings-category-label" className="mb-2 text-sm font-semibold tracking-wider uppercase text-text">카테고리</h3>
+            <h3 id="post-settings-category-label" className="mb-2 text-sm font-semibold tracking-wider uppercase text-text">
+              카테고리 <span className="text-danger" aria-hidden="true">*</span>
+            </h3>
             {categoryError && <AlertMessage message={categoryError} />}
             <select
               aria-labelledby="post-settings-category-label"
+              aria-required="true"
+              aria-invalid={categoryMissing}
+              aria-describedby={categoryMissing || categoryHint ? hintId : undefined}
               value={selectedCateNo ?? ''}
               onChange={(e) => onCateNoChange(e.target.value ? Number(e.target.value) : null)}
               disabled={saving}
               className="w-full px-3 py-2 text-sm border border-border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary disabled:opacity-50"
             >
-              <option value="">카테고리 없음</option>
+              <option value="" disabled>카테고리를 선택하세요</option>
               {categories.map((cat) => (
                 <option key={cat.cateNo} value={cat.cateNo}>
                   {'  '.repeat(cat._depth)}{cat.cateNm}
                 </option>
               ))}
             </select>
+            {(categoryMissing || categoryHint) && (
+              <p id={hintId} className={`mt-1.5 text-xs ${categoryMissing ? 'text-danger' : 'text-text-light'}`}>
+                {categoryHint ?? '카테고리를 선택해야 발행할 수 있습니다.'}
+              </p>
+            )}
           </div>
 
           <div>
@@ -144,7 +160,7 @@ export default function PostSettingsDrawer({
           <button
             type="button"
             onClick={onSubmit}
-            disabled={saving}
+            disabled={saving || categoryMissing}
             className="flex-1 py-2.5 bg-primary text-white rounded-lg font-medium text-sm hover:bg-primary-hover transition-colors disabled:opacity-50"
           >
             {saving ? '저장 중...' : submitLabel}

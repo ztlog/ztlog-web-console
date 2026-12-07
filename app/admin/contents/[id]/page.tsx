@@ -31,6 +31,7 @@ export default function PostEditPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [selectedCateNo, setSelectedCateNo] = useState<number | null>(null);
+  const [categoryUnknown, setCategoryUnknown] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   const { categories: allCategories, error: categoryError } = useCategoryList();
@@ -57,7 +58,9 @@ export default function PostEditPage() {
           if (linkedTags.length > 0) {
             setSelectedTags(linkedTags.map(t => t.tagNo));
           }
+          // 상세 응답에 cateNo가 없는 서버(백엔드 수정 반영 전)에서는 기존 카테고리를 채울 수 없어 다시 선택하도록 안내한다.
           if (postData.cateNo) setSelectedCateNo(postData.cateNo);
+          else setCategoryUnknown(true);
         }
       } catch (e: unknown) {
         setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
@@ -211,6 +214,11 @@ export default function PostEditPage() {
         heading="수정 설정"
         categories={flattenCategories(allCategories)}
         categoryError={categoryError}
+        categoryHint={
+          categoryUnknown && selectedCateNo === null
+            ? '기존 카테고리를 불러오지 못했습니다. 카테고리를 다시 선택해주세요.'
+            : undefined
+        }
         selectedCateNo={selectedCateNo}
         onCateNoChange={setSelectedCateNo}
         selectedTags={selectedTags}
