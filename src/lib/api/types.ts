@@ -89,3 +89,33 @@ export interface Category {
   useYn: 'Y' | 'N';
   categories?: Category[];
 }
+
+/** 초안 유형 — NEW: 신규 글 초안, EDIT: 발행글 수정 초안 */
+export type ContentDraftType = 'NEW' | 'EDIT';
+
+export interface ContentDraft {
+  draftNo: number;
+  /** 발행글 수정 초안이면 원본 게시물 번호, 신규 글 초안이면 null */
+  ctntNo?: number | null;
+  /** 수정 초안의 원본 게시물 제목 */
+  originTitle?: string | null;
+  title?: string | null;
+  subTitle?: string | null;
+  body?: string | null;
+  cateNo?: number | null;
+  tags?: { tagNo?: number | null; tagName: string }[];
+  inpUser?: string;
+  inpDttm?: string;
+  updDttm?: string;
+}
+
+/** 초안 저장 요청 — 임시저장은 미완성 내용을 허용하고 필수값 검증은 발행 시점에 한다. */
+export interface ContentDraftRequest {
+  draftNo?: number;
+  ctntNo?: number | null;
+  title: string;
+  subTitle: string;
+  body: string;
+  cateNo: number | null;
+  tags: { tagNo: number; tagName: string; sort: number }[];
+}
