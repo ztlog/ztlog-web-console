@@ -1,22 +1,12 @@
 'use client';
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/contexts/AuthContext';
 import { authApi } from '@/lib/api/auth';
 import { AuthExpiredError } from '@/lib/api/client';
 
 export default function SettingsPage() {
   const { logout } = useAuth();
-  const router = useRouter();
-
-  // Password change state
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [passwordError, setPasswordError] = useState('');
-  const [passwordSuccess, setPasswordSuccess] = useState('');
-  const [passwordLoading, setPasswordLoading] = useState(false);
 
   // Withdraw state
   const [showWithdrawConfirm, setShowWithdrawConfirm] = useState(false);
@@ -24,37 +14,13 @@ export default function SettingsPage() {
   const [withdrawLoading, setWithdrawLoading] = useState(false);
   const [withdrawError, setWithdrawError] = useState('');
 
-  async function handlePasswordChange(e: React.FormEvent) {
-    e.preventDefault();
-    setPasswordError('');
-    setPasswordSuccess('');
-
-    if (!currentPassword || !newPassword || !confirmPassword) {
-      setPasswordError('모든 항목을 입력해 주세요.');
-      return;
-    }
-    if (newPassword.length < 8) {
-      setPasswordError('새 비밀번호는 8자 이상이어야 합니다.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordError('새 비밀번호가 일치하지 않습니다.');
-      return;
-    }
-
-    setPasswordLoading(true);
+  async function handleLogout() {
     try {
-      // TODO: 비밀번호 변경 API 연동 필요 (예: PUT /v1/user/password)
-      await new Promise((resolve) => setTimeout(resolve, 600));
-      setPasswordSuccess('비밀번호가 변경되었습니다.');
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
+      await authApi.logout();
     } catch {
-      setPasswordError('비밀번호 변경에 실패했습니다. 다시 시도해 주세요.');
-    } finally {
-      setPasswordLoading(false);
+      // 로그아웃 API가 실패해도 로컬 토큰은 제거한다.
     }
+    logout();
   }
 
   async function handleWithdraw() {
@@ -86,58 +52,34 @@ export default function SettingsPage() {
         <h3 className="text-base font-semibold text-text mb-1">비밀번호 변경</h3>
         <p className="text-text-light text-sm mb-5">보안을 위해 주기적으로 비밀번호를 변경하세요</p>
 
-        {passwordError && (
-          <div role="alert" className="mb-4 px-4 py-3 bg-danger/10 border border-danger/20 rounded-lg text-sm text-danger">
-            {passwordError}
-          </div>
-        )}
-        {passwordSuccess && (
-          <div role="status" className="mb-4 px-4 py-3 bg-success/10 border border-success/20 rounded-lg text-sm text-success">
-            {passwordSuccess}
-          </div>
-        )}
+        {/* 백엔드에 비밀번호 변경 API가 아직 없다. 실제로 바뀌지 않는데 성공 메시지를 보여주지 않도록 폼을 비활성화한다. */}
+        <div role="status" className="mb-4 px-4 py-3 bg-bg border border-border rounded-lg text-sm text-text-light">
+          비밀번호 변경 기능은 준비 중입니다.
+        </div>
 
-        <form onSubmit={handlePasswordChange} className="space-y-4">
+        <div className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-text mb-1.5">현재 비밀번호</label>
-            <input
-              type="password"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="현재 비밀번호를 입력하세요"
-              className="w-full px-4 py-2.5 border border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-            />
+            <label htmlFor="current-password" className="block text-sm font-medium text-text mb-1.5">현재 비밀번호</label>
+            <input id="current-password" type="password" placeholder="현재 비밀번호를 입력하세요" disabled className="w-full px-4 py-2.5 border border-border rounded-lg text-sm text-text bg-white disabled:opacity-50 disabled:cursor-not-allowed" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-text mb-1.5">새 비밀번호</label>
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              placeholder="새 비밀번호를 입력하세요 (8자 이상)"
-              className="w-full px-4 py-2.5 border border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-            />
+            <label htmlFor="new-password" className="block text-sm font-medium text-text mb-1.5">새 비밀번호</label>
+            <input id="new-password" type="password" placeholder="새 비밀번호를 입력하세요 (8자 이상)" disabled className="w-full px-4 py-2.5 border border-border rounded-lg text-sm text-text bg-white disabled:opacity-50 disabled:cursor-not-allowed" />
           </div>
           <div>
-            <label className="block text-sm font-medium text-text mb-1.5">새 비밀번호 확인</label>
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="새 비밀번호를 다시 입력하세요"
-              className="w-full px-4 py-2.5 border border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-            />
+            <label htmlFor="confirm-password" className="block text-sm font-medium text-text mb-1.5">새 비밀번호 확인</label>
+            <input id="confirm-password" type="password" placeholder="새 비밀번호를 다시 입력하세요" disabled className="w-full px-4 py-2.5 border border-border rounded-lg text-sm text-text bg-white disabled:opacity-50 disabled:cursor-not-allowed" />
           </div>
           <div className="pt-2">
             <button
-              type="submit"
-              disabled={passwordLoading}
-              className="px-4 py-2.5 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              type="button"
+              disabled
+              className="px-4 py-2.5 bg-primary text-white rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {passwordLoading ? '변경 중...' : '비밀번호 변경'}
+              비밀번호 변경
             </button>
           </div>
-        </form>
+        </div>
       </div>
 
       {/* Session info */}
@@ -168,10 +110,11 @@ export default function SettingsPage() {
         </div>
         <div className="mt-4">
           <button
-            onClick={() => router.push('/login')}
+            type="button"
+            onClick={handleLogout}
             className="text-sm text-text-light hover:text-text transition-colors underline underline-offset-2"
           >
-            모든 기기에서 로그아웃
+            로그아웃
           </button>
         </div>
       </div>
