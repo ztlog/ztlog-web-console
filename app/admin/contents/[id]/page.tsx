@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { contentsApi } from '@/lib/api/contents';
-import { Content } from '@/lib/api/types';
+import { Content, isDeletedContent } from '@/lib/api/types';
 import TipTapEditor from '@/components/TipTapEditor';
 import { flattenCategories } from '@/lib/utils/category';
 import { markdownToPlainText } from '@/lib/utils/text';
@@ -142,6 +142,8 @@ export default function PostEditPage() {
     );
   }
   if (!post) return null;
+  // 목록에서는 링크를 막지만 URL로 직접 들어올 수 있다. 삭제된 글은 저장 요청이 404가 되므로 수정을 막는다.
+  const deleted = isDeletedContent(post);
 
   return (
     <div>
@@ -170,7 +172,7 @@ export default function PostEditPage() {
           <button
             type="button"
             onClick={openPublishSettings}
-            disabled={saving}
+            disabled={saving || deleted}
             className="px-4 py-1.5 bg-primary text-white rounded-lg font-medium text-sm hover:bg-primary-hover transition-colors disabled:opacity-50"
           >
             수정 완료
@@ -184,6 +186,7 @@ export default function PostEditPage() {
             <DraftRestoreBanner savedAt={pendingDraft.savedAt} onRestore={restoreDraft} onDiscard={clearDraft} />
           )}
 
+          {deleted && <AlertMessage message="삭제된 게시물이라 수정할 수 없습니다." />}
           {error && <AlertMessage message={error} />}
 
           <label htmlFor="edit-title" className="sr-only">제목</label>

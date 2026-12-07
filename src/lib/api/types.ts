@@ -28,9 +28,16 @@ export interface Content {
   /** 태그 필드 — 백엔드에 따라 tags 또는 tagList로 반환될 수 있음 */
   tags?: { tagNo: number }[];
   tagList?: { tagNo: number }[];
+  /** 소프트 삭제 여부 — 관리자 목록·상세 쿼리는 삭제된 글도 함께 내려준다 */
+  deletedYn?: 'Y' | 'N';
   inpUser?: string;
   inpDttm?: string;
   updDttm?: string;
+}
+
+/** 삭제된 게시물은 백엔드 JPA 조회(@SoftDelete)에서 제외돼 수정·삭제 요청이 404가 된다. */
+export function isDeletedContent(content: Pick<Content, 'deletedYn'>): boolean {
+  return content.deletedYn === 'Y';
 }
 
 export interface Tag {
