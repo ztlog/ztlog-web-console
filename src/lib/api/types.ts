@@ -6,6 +6,7 @@ export interface ApiResponse<T> {
 
 export interface LoginResponse {
   accessToken: string;
+  refreshToken?: string;
 }
 
 export interface UserInfo {

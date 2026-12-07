@@ -1,8 +1,38 @@
 const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || '/admin/api';
 
-function getToken(): string | null {
+const ACCESS_TOKEN_KEY = 'accessToken';
+const REFRESH_TOKEN_KEY = 'refreshToken';
+const BEARER_PREFIX = 'Bearer ';
+
+export function getAccessToken(): string | null {
   if (typeof window === 'undefined') return null;
-  return localStorage.getItem('accessToken') || null;
+  return localStorage.getItem(ACCESS_TOKEN_KEY) || null;
+}
+
+function getRefreshToken(): string | null {
+  if (typeof window === 'undefined') return null;
+  return localStorage.getItem(REFRESH_TOKEN_KEY) || null;
+}
+
+export function saveTokens(accessToken: string, refreshToken?: string | null): void {
+  localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+  if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+}
+
+export function clearTokens(): void {
+  localStorage.removeItem(ACCESS_TOKEN_KEY);
+  localStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
+/**
+ * 백엔드는 액세스 토큰이 만료된 요청에 Refresh 헤더가 있으면 같은 요청 안에서 토큰을 재발급하고,
+ * 새 토큰을 응답 헤더(Authorization: Bearer ..., Refresh: ...)로 내려준다. 이를 저장해 다음 요청부터 쓴다.
+ */
+function storeReissuedTokens(response: Response): void {
+  if (typeof window === 'undefined') return;
+  const authHeader = response.headers.get('Authorization');
+  if (!authHeader?.startsWith(BEARER_PREFIX)) return;
+  saveTokens(authHeader.slice(BEARER_PREFIX.length), response.headers.get('Refresh'));
 }
 
 export class AuthExpiredError extends Error {
@@ -17,14 +47,18 @@ interface RequestOptions extends RequestInit {
 }
 
 export async function apiClient<T = any>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-  const token = getToken();
+  const token = getAccessToken();
+  const refreshToken = getRefreshToken();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json;charset=UTF-8',
     ...options.headers
   };
 
   if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+    headers['Authorization'] = `${BEARER_PREFIX}${token}`;
+  }
+  if (refreshToken) {
+    headers['Refresh'] = refreshToken;
   }
 
   const response = await fetch(`${BASE_URL}${endpoint}`, {
@@ -32,6 +66,8 @@ export async function apiClient<T = any>(endpoint: string, options: RequestOptio
     headers,
     credentials: 'include'
   });
+
+  storeReissuedTokens(response);
 
   if (response.status === 401) {
     if (typeof window !== 'undefined') {
