@@ -1,5 +1,7 @@
 # 🎉 마이그레이션 완료
 
+> **기록용 문서입니다 (2026-12-08 기준).** SvelteKit → Next.js 마이그레이션 당시의 기록이라 현재 코드와 다릅니다. 지금은 Next.js 16을 쓰고, `/admin/posts` 경로는 `/admin/contents`로 바뀌었습니다. 태그 관리는 `/admin/tags`로 분리되어 `/admin/categories`는 카테고리 트리 관리 화면이 되었고, 통계·임시저장 글·프로필·설정·가입 신청 화면이 추가되었습니다. 현재 구조와 API는 [README.md](README.md)를 참고하세요.
+
   ZTLog 블로그 관리자 대시보드를 SvelteKit → Next.js + TypeScript로 성공적으로 마이그레이션했습니다.
 
 ## ✅ 완료된 작업
