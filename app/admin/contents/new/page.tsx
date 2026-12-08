@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { contentsApi } from '@/lib/api/contents';
@@ -30,8 +30,9 @@ export default function PostCreatePage() {
 
 function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
   const [title, setTitle] = useState('');
-  const [subTitle, setSubTitle] = useState('');
   const [body, setBody] = useState('');
+  // 부제목은 본문에서 파생되는 값이므로 state로 따로 두지 않고 렌더 시 계산
+  const subTitle = useMemo(() => markdownToPlainText(body), [body]);
   const [selectedTags, setSelectedTags] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -77,10 +78,6 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
     return () => { cancelled = true; };
   }, [initialDraftNo, router]);
 
-  useEffect(() => {
-    setSubTitle(markdownToPlainText(body));
-  }, [body]);
-
   // 세션 만료 등으로 작성 내용이 사라지지 않도록 로컬에 자동 임시저장
   useEffect(() => {
     if (draftLoading) return;
@@ -101,7 +98,6 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
   function restoreDraft() {
     if (!pendingDraft) return;
     setTitle(pendingDraft.title);
-    setSubTitle(pendingDraft.subTitle);
     setBody(pendingDraft.body);
     setSelectedCateNo(pendingDraft.cateNo);
     setSelectedTags(pendingDraft.tagNos);
