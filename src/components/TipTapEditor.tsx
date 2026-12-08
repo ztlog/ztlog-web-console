@@ -159,7 +159,7 @@ export default function TipTapEditor({ value, onChange, disabled = false, placeh
       <div
         role="toolbar"
         aria-label="서식 도구 모음"
-        className="sticky top-28 z-[5] flex flex-wrap items-center gap-0.5 py-2 border-b border-border bg-bg/95 backdrop-blur"
+        className="sticky top-28 z-[5] flex flex-wrap items-center gap-0.5 py-2 border-b border-border bg-card/95 backdrop-blur"
       >
         {/* Headings */}
         <ToolbarButton onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()} active={editor.isActive('heading', { level: 1 })} title="제목 1">H1</ToolbarButton>

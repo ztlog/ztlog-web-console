@@ -227,7 +227,7 @@ export default function PostEditPage() {
   const deleted = isDeletedContent(post);
 
   return (
-    <div>
+    <div className="-m-6 p-6 min-h-[calc(100vh-4rem)] bg-card">
       {confirmDiscard && (
         <ConfirmModal
           message="임시저장한 수정 초안을 삭제하시겠습니까?"
@@ -236,7 +236,7 @@ export default function PostEditPage() {
         />
       )}
       {/* 상단 앱바 */}
-      <div className="sticky top-16 z-20 -mx-6 mb-4 flex items-center justify-between gap-4 border-b border-border bg-bg/95 px-6 py-3 backdrop-blur">
+      <div className="sticky top-16 z-20 -mx-6 mb-4 flex items-center justify-between gap-4 border-b border-border bg-card/95 px-6 py-3 backdrop-blur">
         <Link
           href="/admin/contents"
           className="flex items-center gap-1 text-sm text-text-light hover:text-text transition-colors"
@@ -307,7 +307,7 @@ export default function PostEditPage() {
             placeholder="제목을 입력하세요"
             maxLength={100}
             disabled={saving}
-            className="w-full py-2 bg-transparent text-3xl md:text-4xl font-bold text-text placeholder:text-text-light/60 focus:outline-none disabled:opacity-50"
+            className="w-full py-2 bg-transparent text-3xl md:text-4xl leading-normal md:leading-normal font-bold text-text placeholder:text-text-light/60 focus:outline-none disabled:opacity-50"
           />
 
           <TipTapEditor value={body} onChange={handleBodyChange} disabled={saving} />

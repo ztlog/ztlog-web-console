@@ -120,7 +120,7 @@ export default function Sidebar({ open, onOpenChange }: SidebarProps) {
                       onClick={() => toggleMenu(item.label)}
                       aria-expanded={!!expandedMenus[item.label]}
                       aria-controls={`submenu-${item.label}`}
-                      className="w-full flex items-center justify-between px-6 py-3 text-sm text-gray-300 hover:bg-sidebar-hover hover:text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:-outline-offset-2"
+                      className="w-full flex items-center justify-between px-6 py-3 text-sm text-gray-300 hover:bg-sidebar-hover hover:text-white transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-sidebar-accent focus-visible:-outline-offset-2"
                     >
                       <span className="flex items-center gap-3">
                         {item.icon === 'article' && (
@@ -173,7 +173,7 @@ export default function Sidebar({ open, onOpenChange }: SidebarProps) {
                     href={item.href!}
                     aria-current={isActive(item.href!) ? 'page' : undefined}
                     className={`flex items-center gap-3 px-6 py-3 text-sm transition-colors
-                      ${isActive(item.href!) ? 'text-white bg-sidebar-active border-r-3 border-primary' : 'text-gray-300 hover:bg-sidebar-hover hover:text-white'}`}
+                      ${isActive(item.href!) ? 'text-white bg-sidebar-active border-r-3 border-sidebar-accent' : 'text-gray-300 hover:bg-sidebar-hover hover:text-white'}`}
                   >
                     {item.icon === 'dashboard' && (
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
