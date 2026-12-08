@@ -1,9 +1,8 @@
 name: Deploy to PRD
 
+# 자동 배포 없음: GitHub Actions 화면에서 Run workflow로 main 브랜치를 골라 수동 실행
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 env:
   IMAGE_NAME: ztlog-web-console
@@ -11,6 +10,8 @@ env:
 jobs:
   build-and-push:
     name: Build & Push Docker Image
+    # 운영 배포 전용이므로 main이 아닌 브랜치로 실행하면 건너뛴다 (deploy 잡도 함께 건너뜀)
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
 
     steps:

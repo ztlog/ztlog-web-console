@@ -136,4 +136,6 @@ src/
 
 ## 배포
 
-`main`에 push하면 `.github/workflows/deploy.yml`이 Docker 이미지를 빌드해 Docker Hub에 올리고 EC2에 배포합니다. 컨테이너는 3001 포트로 실행됩니다(`docker-compose.yml`). 작업 브랜치는 `develop`에 머지한 뒤 `main`으로 올립니다.
+배포는 수동입니다. `main`에 머지해도 자동으로 배포되지 않고, GitHub Actions의 "Deploy to PRD" → "Run workflow"에서 `main` 브랜치를 골라 실행합니다(터미널: `gh workflow run "Deploy to PRD" --ref main`). workflow(`.github/workflows/deploy.yml`)는 Docker 이미지를 빌드해 Docker Hub에 올리고 EC2에 배포하며, `main`이 아닌 브랜치로 실행하면 건너뜁니다. 컨테이너는 3001 포트로 실행됩니다(`docker-compose.yml`).
+
+작업 브랜치는 PR로 `develop`에 머지한 뒤 `main`으로 올립니다. 백엔드 API에 의존하는 변경은 백엔드를 먼저 배포한 다음 프론트를 배포합니다.
