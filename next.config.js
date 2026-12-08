@@ -1,3 +1,7 @@
+// 개발 서버(React Refresh)만 eval이 필요하다. 'unsafe-inline'은 Next.js 인라인 하이드레이션 스크립트 때문에
+// 남겨두며, 제거하려면 미들웨어에서 요청별 nonce를 발급하는 방식으로 전환해야 한다.
+const isDev = process.env.NODE_ENV !== 'production';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
@@ -10,11 +14,14 @@ const nextConfig = {
             key: 'Content-Security-Policy',
             value: [
               "default-src 'self'",
-              "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+              `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob:",
               "font-src 'self'",
               "connect-src 'self'",
+              "object-src 'none'",
+              "base-uri 'self'",
+              "form-action 'self'",
               "frame-ancestors 'none'",
             ].join('; '),
           },

@@ -7,7 +7,8 @@ import AlertMessage from '@/components/AlertMessage';
 import { dashboardApi } from '@/lib/api/dashboard';
 import { contentsApi } from '@/lib/api/contents';
 import { tagsApi } from '@/lib/api/tags';
-import { Content, Tag } from '@/lib/api/types';
+import { Content, Tag, isDeletedContent } from '@/lib/api/types';
+import DeletedBadge from '@/components/DeletedBadge';
 
 interface Stats {
   totalPosts: number;
@@ -140,12 +141,19 @@ export default function DashboardPage() {
                     className="border-b border-border last:border-b-0 hover:bg-bg/50 transition-colors"
                   >
                     <td className="px-6 py-3.5">
-                      <Link
-                        href={`/admin/contents/${post.ctntNo}`}
-                        className="text-sm text-text hover:text-primary transition-colors font-medium"
-                      >
-                        {post.title}
-                      </Link>
+                      {isDeletedContent(post) ? (
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm text-text-light font-medium line-through">{post.title}</span>
+                          <DeletedBadge />
+                        </div>
+                      ) : (
+                        <Link
+                          href={`/admin/contents/${post.ctntNo}`}
+                          className="text-sm text-text hover:text-primary transition-colors font-medium"
+                        >
+                          {post.title}
+                        </Link>
+                      )}
                     </td>
                     <td className="px-6 py-3.5">
                       <span className="text-sm text-text-light">{post.inpUser || '-'}</span>

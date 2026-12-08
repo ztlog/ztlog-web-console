@@ -2,10 +2,12 @@
 
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { getAccessToken, saveTokens, clearTokens } from '@/lib/api/client';
+import { LoginResponse } from '@/lib/api/types';
 
 interface AuthContextType {
   token: string | null;
-  login: (tokenInfo: { accessToken: string }) => void;
+  login: (tokenInfo: LoginResponse) => void;
   logout: () => void;
   isAuthenticated: boolean;
   isLoading: boolean;
@@ -19,7 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
 
   useEffect(() => {
-    const stored = localStorage.getItem('accessToken');
+    const stored = getAccessToken();
     setToken(stored);
     setIsLoading(false);
   }, []);
@@ -27,21 +29,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const handleAuthExpired = () => {
       setToken(null);
-      localStorage.removeItem('accessToken');
+      clearTokens();
       router.push('/login');
     };
     window.addEventListener('auth:expired', handleAuthExpired);
     return () => window.removeEventListener('auth:expired', handleAuthExpired);
   }, [router]);
 
-  const login = (tokenInfo: { accessToken: string }) => {
+  const login = (tokenInfo: LoginResponse) => {
     setToken(tokenInfo.accessToken);
-    localStorage.setItem('accessToken', tokenInfo.accessToken);
+    saveTokens(tokenInfo.accessToken, tokenInfo.refreshToken);
   };
 
   const logout = () => {
     setToken(null);
-    localStorage.removeItem('accessToken');
+    clearTokens();
     router.push('/login');
   };
 

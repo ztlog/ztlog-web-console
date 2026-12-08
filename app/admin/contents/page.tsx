@@ -7,7 +7,8 @@ import Pagination from '@/components/Pagination';
 import ConfirmModal from '@/components/ConfirmModal';
 import { contentsApi } from '@/lib/api/contents';
 import AlertMessage from '@/components/AlertMessage';
-import { Content, ContentSearchType, pageItems, pageTotalElements, pageTotalPages } from '@/lib/api/types';
+import { Content, ContentSearchType, isDeletedContent, pageItems, pageTotalElements, pageTotalPages } from '@/lib/api/types';
+import DeletedBadge from '@/components/DeletedBadge';
 
 export default function PostsListPage() {
   const searchParams = useSearchParams();
@@ -209,19 +210,28 @@ export default function PostsListPage() {
                 </tr>
               </thead>
               <tbody>
-                {posts.map((post) => (
+                {posts.map((post) => {
+                  const deleted = isDeletedContent(post);
+                  return (
                   <tr
                     key={post.ctntNo}
-                    className="transition-colors border-b border-border last:border-b-0 hover:bg-bg/50"
+                    className={`transition-colors border-b border-border last:border-b-0 hover:bg-bg/50 ${deleted ? 'bg-bg/40' : ''}`}
                   >
                     <td className="px-6 py-3.5 text-sm text-text-light">{post.ctntNo}</td>
                     <td className="px-6 py-3.5">
-                      <Link
-                        href={`/admin/contents/${post.ctntNo}`}
-                        className="text-sm font-medium transition-colors text-text hover:text-primary"
-                      >
-                        {post.title}
-                      </Link>
+                      <div className="flex items-center gap-2">
+                        {deleted ? (
+                          <span className="text-sm font-medium text-text-light line-through">{post.title}</span>
+                        ) : (
+                          <Link
+                            href={`/admin/contents/${post.ctntNo}`}
+                            className="text-sm font-medium transition-colors text-text hover:text-primary"
+                          >
+                            {post.title}
+                          </Link>
+                        )}
+                        {deleted && <DeletedBadge />}
+                      </div>
                     </td>
                     <td className="px-6 py-3.5">
                       <span className="text-sm text-text-light">{post.inpUser || '-'}</span>
@@ -233,6 +243,10 @@ export default function PostsListPage() {
                       {post.updDttm ? new Date(post.updDttm).toLocaleDateString('ko-KR') : '-'}
                     </td>
                     <td className="px-6 py-3.5">
+                      {deleted ? (
+                        // 삭제된 글은 수정·재삭제 요청이 모두 404가 되므로 액션을 노출하지 않는다.
+                        <span className="text-sm text-text-light" aria-label="삭제된 게시물은 수정할 수 없습니다">-</span>
+                      ) : (
                       <div className="flex items-center gap-2">
                         <Link
                           href={`/admin/contents/${post.ctntNo}`}
@@ -265,9 +279,11 @@ export default function PostsListPage() {
                           </svg>
                         </button>
                       </div>
+                      )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

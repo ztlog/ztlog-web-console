@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { statsApi, ViewRankingItem, DailyGrowthItem, CommentStatsItem } from '@/lib/api/stats';
+import { statsApi, ViewRankingItem, DailyGrowthItem, CommentStatsSummary } from '@/lib/api/stats';
 import AlertMessage from '@/components/AlertMessage';
 
 function getToday() {
@@ -28,21 +28,36 @@ function actionButtonClass(status: ActionStatus) {
   return `${base} bg-primary/10 text-primary border-primary/30 hover:bg-primary/20 disabled:opacity-50`;
 }
 
-const VIEW_RANKING_COLUMNS: (keyof ViewRankingItem)[] = ['ctntNo', 'title', 'totalViewCnt', 'todayViewCnt', 'viewCnt'];
-const DAILY_GROWTH_COLUMNS: (keyof DailyGrowthItem)[] = ['statDate', 'baseDate', 'viewCnt', 'commentCnt', 'totalViewCnt', 'totalCommentCnt'];
-const COMMENT_STATS_COLUMNS: (keyof CommentStatsItem)[] = ['ctntNo', 'title', 'commentCnt', 'totalCommentCnt'];
+const VIEW_RANKING_COLUMNS: (keyof ViewRankingItem)[] = ['rankNo', 'ctntNo', 'ctntTitle', 'viewCnt'];
+const DAILY_GROWTH_COLUMNS: (keyof DailyGrowthItem)[] = ['statDate', 'totalViewCnt', 'dailyGrowth'];
 
 const COLUMN_LABELS: Record<string, string> = {
+  rankNo: '순위',
   ctntNo: '번호',
-  title: '제목',
-  totalViewCnt: '누적 조회수',
-  todayViewCnt: '오늘 조회수',
-  viewCnt: '조회수',
+  ctntTitle: '제목',
+  viewCnt: '누적 조회수',
   statDate: '날짜',
-  baseDate: '날짜',
-  commentCnt: '댓글수',
-  totalCommentCnt: '누적 댓글수',
+  totalViewCnt: '조회수 합계',
+  dailyGrowth: '전일 대비',
 };
+
+function formatCell(key: string, value: unknown): string {
+  if (value === null || value === undefined) return '-';
+  if (Array.isArray(value)) return value.join(', ');
+  if (typeof value === 'number') {
+    // 전일 대비 증가량은 부호를 붙여 증가/감소를 구분한다.
+    if (key === 'dailyGrowth' && value > 0) return `+${value.toLocaleString()}`;
+    return value.toLocaleString();
+  }
+  return String(value);
+}
+
+/** 백엔드 목록 응답이 배열 또는 { list } / { content } 래퍼로 올 수 있어 방어적으로 꺼낸다. */
+function listFrom<T>(data: unknown): T[] {
+  if (Array.isArray(data)) return data as T[];
+  const d = data as { list?: T[]; content?: T[] } | null | undefined;
+  return d?.list ?? d?.content ?? [];
+}
 
 interface DataTableProps<T extends object> {
   rows: T[];
@@ -75,7 +90,7 @@ function DataTable<T extends object>({ rows, columns, loading }: DataTableProps<
             <tr key={i} className="tbl-tr">
               {keys.map(k => (
                 <td key={k} className="tbl-td">
-                  {Array.isArray(row[k]) ? (row[k] as unknown[]).join(', ') : String(row[k] ?? '-')}
+                  {formatCell(k, row[k])}
                 </td>
               ))}
             </tr>
@@ -89,7 +104,8 @@ function DataTable<T extends object>({ rows, columns, loading }: DataTableProps<
 export default function StatsPage() {
   const [viewRanking, setViewRanking] = useState<ViewRankingItem[]>([]);
   const [dailyGrowth, setDailyGrowth] = useState<DailyGrowthItem[]>([]);
-  const [commentStats, setCommentStats] = useState<CommentStatsItem[]>([]);
+  const [commentStats, setCommentStats] = useState<CommentStatsSummary | null>(null);
+  const [targetCtntNo, setTargetCtntNo] = useState('');
   const [startDate, setStartDate] = useState(getSevenDaysAgo);
   const [endDate, setEndDate] = useState(getToday);
   const [loading, setLoading] = useState(true);
@@ -111,14 +127,17 @@ export default function StatsPage() {
         statsApi.getCurrentComments(),
       ]);
 
-      if (rankingRes.status === 'fulfilled' && rankingRes.value?.data) {
-        const d = rankingRes.value.data as any;
-        setViewRanking(d.list ?? d.content ?? (Array.isArray(d) ? d : []));
+      if (rankingRes.status === 'fulfilled') {
+        setViewRanking(listFrom<ViewRankingItem>(rankingRes.value?.data));
       }
 
-      if (commentRes.status === 'fulfilled' && commentRes.value?.data) {
-        const d = commentRes.value.data as any;
-        setCommentStats(d.list ?? d.content ?? (Array.isArray(d) ? d : []));
+      if (commentRes.status === 'fulfilled') {
+        setCommentStats(commentRes.value?.data ?? null);
+      }
+
+      const failed = [rankingRes, commentRes].find(r => r.status === 'rejected');
+      if (failed && failed.status === 'rejected') {
+        setError(failed.reason instanceof Error ? failed.reason.message : '통계를 불러오지 못했습니다.');
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
@@ -131,10 +150,7 @@ export default function StatsPage() {
     setDailyLoading(true);
     try {
       const res = await statsApi.getDailyGrowth(startDate, endDate);
-      if (res?.data) {
-        const d = res.data as any;
-        setDailyGrowth(d.list ?? d.content ?? (Array.isArray(d) ? d : []));
-      }
+      setDailyGrowth(listFrom<DailyGrowthItem>(res?.data));
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
     } finally {
@@ -142,24 +158,47 @@ export default function StatsPage() {
     }
   }
 
-  async function runAction(key: string, fn: () => Promise<any>) {
+  async function runAction(key: string, fn: () => Promise<unknown>) {
     setActionStatus(prev => ({ ...prev, [key]: 'loading' }));
+    setError('');
     try {
       await fn();
       setActionStatus(prev => ({ ...prev, [key]: 'success' }));
-    } catch {
+    } catch (e: unknown) {
       setActionStatus(prev => ({ ...prev, [key]: 'error' }));
+      setError(e instanceof Error ? e.message : '집계 실행 중 오류가 발생했습니다.');
     } finally {
       setTimeout(() => setActionStatus(prev => ({ ...prev, [key]: 'idle' })), 3000);
     }
   }
 
-  const actions = [
-    { key: 'syncTotalViews', label: '누적 조회수 업데이트', fn: () => statsApi.syncTotalViews() },
+  const parsedCtntNo = Number(targetCtntNo);
+  const hasCtntNo = targetCtntNo.trim() !== '' && Number.isInteger(parsedCtntNo) && parsedCtntNo > 0;
+
+  const globalActions = [
     { key: 'collectDailyStats', label: '일별 통계 기록', fn: () => statsApi.collectDailyStats() },
-    { key: 'syncCommentStats', label: '실시간 댓글 통계 업데이트', fn: () => statsApi.syncCommentStats() },
     { key: 'collectViewRawLogs', label: '조회수 로우 데이터 추출', fn: () => statsApi.collectViewRawLogs(startDate, endDate) },
   ];
+
+  // 백엔드가 게시물 한 건 단위로만 처리하므로 ctntNo가 있어야 실행할 수 있다.
+  const postActions = [
+    { key: 'syncTotalViews', label: '누적 조회수 업데이트', fn: () => statsApi.syncTotalViews(parsedCtntNo) },
+    { key: 'syncCommentStats', label: '댓글 수 업데이트', fn: () => statsApi.syncCommentStats(parsedCtntNo) },
+  ];
+
+  function renderActionButton({ key, label, fn }: { key: string; label: string; fn: () => Promise<unknown> }, disabled = false) {
+    const status = actionStatus[key] ?? 'idle';
+    return (
+      <button
+        key={key}
+        onClick={() => runAction(key, fn)}
+        disabled={disabled || status === 'loading'}
+        className={actionButtonClass(status)}
+      >
+        {status === 'idle' ? label : ACTION_LABELS[status]}
+      </button>
+    );
+  }
 
   if (loading) {
     return (
@@ -187,20 +226,27 @@ export default function StatsPage() {
       {/* 집계 실행 액션 */}
       <div className="card p-6 mb-6">
         <h2 className="card-title mb-4">통계 집계 실행</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {actions.map(({ key, label, fn }) => {
-            const status = actionStatus[key] ?? 'idle';
-            return (
-              <button
-                key={key}
-                onClick={() => runAction(key, fn)}
-                disabled={status === 'loading'}
-                className={actionButtonClass(status)}
-              >
-                {status === 'idle' ? label : ACTION_LABELS[status]}
-              </button>
-            );
-          })}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {globalActions.map(action => renderActionButton(action))}
+        </div>
+        <p className="text-xs text-text-light mt-2">로우 데이터 추출은 아래 일별 성장 통계의 조회 기간을 사용합니다.</p>
+
+        <div className="border-t border-border mt-5 pt-5">
+          <h3 className="text-sm font-medium text-text mb-3">게시물별 갱신</h3>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <label htmlFor="stats-ctnt-no" className="text-sm text-text-light shrink-0">게시물 번호</label>
+            <input
+              id="stats-ctnt-no"
+              type="number"
+              min={1}
+              inputMode="numeric"
+              value={targetCtntNo}
+              onChange={e => setTargetCtntNo(e.target.value)}
+              placeholder="예: 12"
+              className="input-date sm:w-32"
+            />
+            {postActions.map(action => renderActionButton(action, !hasCtntNo))}
+          </div>
         </div>
       </div>
 
@@ -243,10 +289,25 @@ export default function StatsPage() {
         {/* 댓글 통계 */}
         <div className="card">
           <div className="card-header">
-            <h2 className="card-title">실시간 댓글 통계</h2>
+            <h2 className="card-title">댓글 통계</h2>
             <button onClick={loadInitialData} className="btn-ghost">새로고침</button>
           </div>
-          <DataTable rows={commentStats} columns={COMMENT_STATS_COLUMNS} />
+          {commentStats ? (
+            <dl className="grid grid-cols-3 divide-x divide-border">
+              {[
+                { label: '전체 댓글 수', value: commentStats.totalCommentCnt },
+                { label: '최다 댓글 수', value: commentStats.maxCommentCnt },
+                { label: '댓글 있는 게시물', value: commentStats.contentCount },
+              ].map(({ label, value }) => (
+                <div key={label} className="px-6 py-5">
+                  <dt className="text-sm text-text-light">{label}</dt>
+                  <dd className="text-2xl font-bold text-text mt-1">{(value ?? 0).toLocaleString()}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : (
+            <div className="tbl-empty" role="status">데이터가 없습니다.</div>
+          )}
         </div>
       </div>
     </div>

@@ -2,6 +2,7 @@
 
 import { useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { useAuth } from '@/lib/contexts/AuthContext';
 import { authApi } from '@/lib/api/auth';
 
@@ -112,6 +113,11 @@ export default function LoginPage() {
               {loading ? '로그인 중...' : '로그인'}
             </button>
           </form>
+
+          <p className="mt-6 text-center text-sm text-text-light">
+            계정이 없으신가요?{' '}
+            <Link href="/signup" className="font-medium text-primary hover:underline">가입 신청</Link>
+          </p>
         </div>
 
         <p className="text-center text-sm text-text-light mt-6">
