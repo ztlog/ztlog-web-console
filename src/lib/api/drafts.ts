@@ -9,7 +9,8 @@ export const draftsApi = {
   getDetail: (draftNo: number): Promise<ApiResponse<ContentDraft>> =>
     api.get(`/v1/contents/drafts/${draftNo}`),
 
-  create: (data: ContentDraftRequest): Promise<ApiResponse<void>> =>
+  /** 생성된 초안 번호를 data로 반환한다. */
+  create: (data: ContentDraftRequest): Promise<ApiResponse<number>> =>
     api.post('/v1/contents/drafts', data),
 
   update: (data: ContentDraftRequest): Promise<ApiResponse<void>> =>
@@ -53,14 +54,16 @@ export async function findEditDraft(ctntNo: number): Promise<ContentDraft | null
 
 /**
  * 초안을 저장하고 초안 번호를 반환한다.
- * 생성 API가 번호를 돌려주지 않으므로, 생성 후 목록(초안 번호 내림차순)에서 다시 찾는다.
+ * 생성 API는 응답 data로 초안 번호를 준다. 번호가 없는 응답(이전 버전 서버)이면 목록(초안 번호 내림차순)에서 다시 찾는다.
  */
 export async function saveContentDraft(data: ContentDraftRequest): Promise<number> {
   if (data.draftNo) {
     await draftsApi.update(data);
     return data.draftNo;
   }
-  await draftsApi.create(data);
+  const created = await draftsApi.create(data);
+  const createdNo = Number(created.data);
+  if (Number.isInteger(createdNo) && createdNo > 0) return createdNo;
   if (data.ctntNo) {
     const found = await findEditDraft(data.ctntNo);
     if (found) return found.draftNo;

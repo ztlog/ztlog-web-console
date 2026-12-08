@@ -17,6 +17,14 @@ export interface UserInfo {
   updDttm: string;
 }
 
+/** 가입 신청 후 승인 대기(PENDING) 중인 사용자 */
+export interface PendingUser {
+  userNo: number;
+  userId: string;
+  username: string;
+  inpDttm?: string;
+}
+
 export interface Content {
   ctntNo: number;
   title: string;
@@ -28,7 +36,7 @@ export interface Content {
   /** 태그 필드 — 백엔드에 따라 tags 또는 tagList로 반환될 수 있음 */
   tags?: { tagNo: number }[];
   tagList?: { tagNo: number }[];
-  /** 소프트 삭제 여부 — 관리자 목록·상세 쿼리는 삭제된 글도 함께 내려준다 */
+  /** 소프트 삭제 여부 — 목록·검색은 서버가 삭제된 글을 제외하지만 상세 조회는 삭제된 글도 내려준다 */
   deletedYn?: 'Y' | 'N';
   inpUser?: string;
   inpDttm?: string;

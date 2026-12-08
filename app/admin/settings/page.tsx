@@ -1,16 +1,36 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '@/lib/contexts/AuthContext';
 import { authApi } from '@/lib/api/auth';
 import { AuthExpiredError } from '@/lib/api/client';
+import { PendingUser } from '@/lib/api/types';
+
+const inputClass =
+  'w-full px-4 py-2.5 border border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary disabled:opacity-50';
+
+function formatDate(value?: string): string {
+  if (!value) return '-';
+  const time = new Date(value.replace(' ', 'T'));
+  return Number.isNaN(time.getTime()) ? value : time.toLocaleDateString('ko-KR');
+}
 
 export default function SettingsPage() {
   const { logout } = useAuth();
 
+  // 비밀번호 변경 state
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [passwordError, setPasswordError] = useState('');
+  const [passwordChanged, setPasswordChanged] = useState(false);
+  const [passwordLoading, setPasswordLoading] = useState(false);
+
   // 가입 승인 state
-  const [approveUserNo, setApproveUserNo] = useState('');
-  const [approveLoading, setApproveLoading] = useState(false);
+  const [pendingUsers, setPendingUsers] = useState<PendingUser[]>([]);
+  const [pendingLoading, setPendingLoading] = useState(true);
+  const [pendingReloadKey, setPendingReloadKey] = useState(0);
+  const [approvingUserNo, setApprovingUserNo] = useState<number | null>(null);
   const [approveError, setApproveError] = useState('');
   const [approveSuccess, setApproveSuccess] = useState('');
 
@@ -29,20 +49,70 @@ export default function SettingsPage() {
     logout();
   }
 
-  async function handleApprove(e: React.FormEvent) {
+  async function handlePasswordChange(e: React.FormEvent) {
     e.preventDefault();
-    setApproveError('');
-    setApproveSuccess('');
-    const userNo = approveUserNo.trim();
-    if (!/^[1-9]\d*$/.test(userNo)) {
-      setApproveError('승인할 사용자 번호를 숫자로 입력해 주세요.');
+    setPasswordError('');
+
+    // 백엔드 PasswordChangeReqDto 검증 규칙과 맞춘다.
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      setPasswordError('모든 항목을 입력해 주세요.');
       return;
     }
-    setApproveLoading(true);
+    if (newPassword.length < 8 || newPassword.length > 100) {
+      setPasswordError('새 비밀번호는 8자 이상이어야 합니다.');
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('새 비밀번호가 일치하지 않습니다.');
+      return;
+    }
+    if (newPassword === currentPassword) {
+      setPasswordError('새 비밀번호가 현재 비밀번호와 같습니다.');
+      return;
+    }
+
+    setPasswordLoading(true);
     try {
-      await authApi.approve(Number(userNo));
-      setApproveSuccess(`사용자 #${userNo}의 가입을 승인했습니다.`);
-      setApproveUserNo('');
+      await authApi.changePassword(currentPassword, newPassword);
+      setPasswordChanged(true);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+    } catch (e) {
+      if (e instanceof AuthExpiredError) {
+        logout();
+      } else {
+        setPasswordError(e instanceof Error ? e.message : '비밀번호 변경에 실패했습니다. 다시 시도해 주세요.');
+      }
+    } finally {
+      setPasswordLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    authApi.getPendingUsers()
+      .then(res => {
+        if (!cancelled) setPendingUsers(Array.isArray(res.data) ? res.data : []);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setApproveError(e instanceof Error ? e.message : '승인 대기 목록을 불러오지 못했습니다.');
+      })
+      .finally(() => {
+        if (!cancelled) setPendingLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [pendingReloadKey]);
+
+  async function handleApprove(user: PendingUser) {
+    setApproveError('');
+    setApproveSuccess('');
+    setApprovingUserNo(user.userNo);
+    try {
+      await authApi.approve(user.userNo);
+      setApproveSuccess(`${user.username}(${user.userId}) 님의 가입을 승인했습니다.`);
+      setPendingLoading(true);
+      setPendingReloadKey(k => k + 1);
     } catch (e) {
       if (e instanceof AuthExpiredError) {
         logout();
@@ -50,7 +120,7 @@ export default function SettingsPage() {
         setApproveError(e instanceof Error ? e.message : '가입 승인에 실패했습니다.');
       }
     } finally {
-      setApproveLoading(false);
+      setApprovingUserNo(null);
     }
   }
 
@@ -83,42 +153,83 @@ export default function SettingsPage() {
         <h3 className="text-base font-semibold text-text mb-1">비밀번호 변경</h3>
         <p className="text-text-light text-sm mb-5">보안을 위해 주기적으로 비밀번호를 변경하세요</p>
 
-        {/* 백엔드에 비밀번호 변경 API가 아직 없다. 실제로 바뀌지 않는데 성공 메시지를 보여주지 않도록 폼을 비활성화한다. */}
-        <div role="status" className="mb-4 px-4 py-3 bg-bg border border-border rounded-lg text-sm text-text-light">
-          비밀번호 변경 기능은 준비 중입니다.
-        </div>
-
-        <div className="space-y-4">
-          <div>
-            <label htmlFor="current-password" className="block text-sm font-medium text-text mb-1.5">현재 비밀번호</label>
-            <input id="current-password" type="password" placeholder="현재 비밀번호를 입력하세요" disabled className="w-full px-4 py-2.5 border border-border rounded-lg text-sm text-text bg-white disabled:opacity-50 disabled:cursor-not-allowed" />
+        {passwordError && (
+          <div role="alert" className="mb-4 px-4 py-3 bg-danger/10 border border-danger/20 rounded-lg text-sm text-danger">
+            {passwordError}
           </div>
-          <div>
-            <label htmlFor="new-password" className="block text-sm font-medium text-text mb-1.5">새 비밀번호</label>
-            <input id="new-password" type="password" placeholder="새 비밀번호를 입력하세요 (8자 이상)" disabled className="w-full px-4 py-2.5 border border-border rounded-lg text-sm text-text bg-white disabled:opacity-50 disabled:cursor-not-allowed" />
-          </div>
-          <div>
-            <label htmlFor="confirm-password" className="block text-sm font-medium text-text mb-1.5">새 비밀번호 확인</label>
-            <input id="confirm-password" type="password" placeholder="새 비밀번호를 다시 입력하세요" disabled className="w-full px-4 py-2.5 border border-border rounded-lg text-sm text-text bg-white disabled:opacity-50 disabled:cursor-not-allowed" />
-          </div>
-          <div className="pt-2">
+        )}
+        {passwordChanged ? (
+          // 비밀번호를 바꾸면 서버가 기존 리프레시 토큰을 무효화해 곧 세션이 끊긴다. 바로 다시 로그인하도록 안내한다.
+          <div role="status" className="px-4 py-3 bg-success/10 border border-success/20 rounded-lg text-sm text-success">
+            <p>비밀번호가 변경되었습니다. 새 비밀번호로 다시 로그인해 주세요.</p>
             <button
               type="button"
-              disabled
-              className="px-4 py-2.5 bg-primary text-white rounded-lg text-sm font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+              onClick={handleLogout}
+              className="mt-3 px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors"
             >
-              비밀번호 변경
+              다시 로그인
             </button>
           </div>
-        </div>
+        ) : (
+          <form onSubmit={handlePasswordChange} className="space-y-4">
+            <div>
+              <label htmlFor="current-password" className="block text-sm font-medium text-text mb-1.5">현재 비밀번호</label>
+              <input
+                id="current-password"
+                type="password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                placeholder="현재 비밀번호를 입력하세요"
+                autoComplete="current-password"
+                disabled={passwordLoading}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="new-password" className="block text-sm font-medium text-text mb-1.5">새 비밀번호</label>
+              <input
+                id="new-password"
+                type="password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="새 비밀번호를 입력하세요 (8자 이상)"
+                autoComplete="new-password"
+                maxLength={100}
+                disabled={passwordLoading}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="confirm-password" className="block text-sm font-medium text-text mb-1.5">새 비밀번호 확인</label>
+              <input
+                id="confirm-password"
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="새 비밀번호를 다시 입력하세요"
+                autoComplete="new-password"
+                maxLength={100}
+                disabled={passwordLoading}
+                className={inputClass}
+              />
+            </div>
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={passwordLoading}
+                className="px-4 py-2.5 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {passwordLoading ? '변경 중...' : '비밀번호 변경'}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
 
       {/* 가입 승인 */}
       <div className="bg-card rounded-lg shadow-sm border border-border p-6">
         <h3 className="text-base font-semibold text-text mb-1">가입 승인</h3>
-        <p className="text-text-light text-sm mb-5">
-          가입 신청한 계정은 승인 전까지 로그인할 수 없습니다. 승인할 사용자 번호를 입력하세요.
-        </p>
+        <p className="text-text-light text-sm mb-5">가입 신청한 계정은 승인 전까지 로그인할 수 없습니다.</p>
         {approveError && (
           <div role="alert" className="mb-4 px-4 py-3 bg-danger/10 border border-danger/20 rounded-lg text-sm text-danger">
             {approveError}
@@ -129,26 +240,33 @@ export default function SettingsPage() {
             {approveSuccess}
           </div>
         )}
-        <form onSubmit={handleApprove} className="flex gap-2">
-          <label htmlFor="approve-user-no" className="sr-only">사용자 번호</label>
-          <input
-            id="approve-user-no"
-            type="text"
-            inputMode="numeric"
-            value={approveUserNo}
-            onChange={(e) => setApproveUserNo(e.target.value)}
-            placeholder="사용자 번호"
-            disabled={approveLoading}
-            className="w-40 px-4 py-2.5 border border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary disabled:opacity-50"
-          />
-          <button
-            type="submit"
-            disabled={approveLoading}
-            className="px-4 py-2.5 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {approveLoading ? '승인 중...' : '승인'}
-          </button>
-        </form>
+        {pendingLoading ? (
+          <p role="status" aria-live="polite" className="text-sm text-text-light">불러오는 중...</p>
+        ) : pendingUsers.length === 0 ? (
+          <p className="text-sm text-text-light">승인 대기 중인 사용자가 없습니다.</p>
+        ) : (
+          <ul className="divide-y divide-border border border-border rounded-lg">
+            {pendingUsers.map(user => (
+              <li key={user.userNo} className="flex items-center justify-between gap-4 px-4 py-3">
+                <div>
+                  <p className="text-sm font-medium text-text">
+                    {user.username} <span className="font-normal text-text-light">({user.userId})</span>
+                  </p>
+                  <p className="text-xs text-text-light mt-0.5">신청일 {formatDate(user.inpDttm)}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleApprove(user)}
+                  disabled={approvingUserNo !== null}
+                  aria-label={`${user.username}(${user.userId}) 가입 승인`}
+                  className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {approvingUserNo === user.userNo ? '승인 중...' : '승인'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       {/* Session info */}
