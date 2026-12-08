@@ -15,6 +15,19 @@ function flattenTree(cats: Category[], depth = 0): { cat: Category; depth: numbe
   ]);
 }
 
+/**
+ * 목록 응답(CategoryListResDto)에는 upperCateNo가 없어 트리 구조에서 부모를 찾는다.
+ * 부모를 null로 두고 수정 요청을 보내면 백엔드가 그 카테고리를 최상위로 옮겨버린다.
+ */
+function findParentCateNo(cats: Category[], cateNo: number, parentNo: number | null = null): number | null | undefined {
+  for (const c of cats) {
+    if (c.cateNo === cateNo) return parentNo;
+    const found = findParentCateNo(c.categories ?? [], cateNo, c.cateNo);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
 function descendantIds(cat: Category): Set<number> {
   const ids = new Set<number>([cat.cateNo]);
   for (const child of cat.categories ?? []) {
@@ -530,7 +543,7 @@ export default function CategoriesPage() {
   function handleStartEdit(cat: Category) {
     setEditingId(cat.cateNo);
     setEditName(cat.cateNm);
-    setEditUpperCateNo(cat.upperCateNo ?? null);
+    setEditUpperCateNo(cat.upperCateNo ?? findParentCateNo(tree, cat.cateNo) ?? null);
     setEditDispOrd(cat.dispOrd ?? '');
     setEditUseYn(cat.useYn);
     setAddOpen(false);
