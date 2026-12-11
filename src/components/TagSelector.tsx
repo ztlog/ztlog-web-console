@@ -26,7 +26,17 @@ export default function TagSelector({ selectedTags, onChange, disabled }: TagSel
     }
   }
 
-  useEffect(() => { loadTags(); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    tagsApi.getAll()
+      .then(list => {
+        if (!cancelled) setAllTags(list);
+      })
+      .catch(() => {
+        // 태그 목록 로딩 실패는 무시
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   function toggleTag(tagNo: number) {
     onChange(

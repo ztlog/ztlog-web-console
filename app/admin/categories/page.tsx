@@ -491,7 +491,24 @@ export default function CategoriesPage() {
     }
   }
 
-  useEffect(() => { loadCategories(); }, []);
+  // 첫 로딩은 effect 안에서 바로 setState하지 않도록 응답을 받은 뒤에만 state를 바꾼다. 이후 갱신은 loadCategories를 쓴다.
+  useEffect(() => {
+    let cancelled = false;
+    categoriesApi.getList()
+      .then(res => {
+        if (cancelled) return;
+        const list: Category[] = Array.isArray(res.data) ? res.data : [];
+        setTree(list);
+        setAllFlat(flattenTree(list));
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   // ── Add ──
   function computeNextDispOrd(parentCateNo: number | null, currentTree: Category[]): number {

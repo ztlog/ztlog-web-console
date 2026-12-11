@@ -28,8 +28,20 @@ export default function TagsPage() {
     }
   }
 
+  // 첫 로딩은 effect 안에서 바로 setState하지 않도록 응답을 받은 뒤에만 state를 바꾼다. 이후 갱신은 loadTags를 쓴다.
   useEffect(() => {
-    loadTags();
+    let cancelled = false;
+    tagsApi.getAll()
+      .then(list => {
+        if (!cancelled) setTagList(list);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
   }, []);
 
   async function addTag(e: FormEvent) {
