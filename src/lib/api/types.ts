@@ -56,8 +56,39 @@ export function isDeletedContent(content: Pick<Content, 'deletedYn'>): boolean {
   return content.deletedYn === 'Y';
 }
 
+/** 게시물 대표 이미지(썸네일). 게시물·초안 응답과 요청의 path·name·ext 필드에 대응한다. */
+export interface Thumbnail {
+  /** 이미지 URL */
+  path: string;
+  /** 원본 파일명 */
+  name: string;
+  ext: string;
+}
+
+/** 썸네일 요청 필드. 등록·수정에서 null은 기존 값 유지, 빈 문자열은 삭제를 뜻한다. */
+export interface ThumbnailFields {
+  path: string | null;
+  name: string | null;
+  ext: string | null;
+}
+
+/** 응답의 path·name·ext에서 썸네일을 꺼낸다. path가 비어 있으면 썸네일이 없는 것으로 본다. */
+export function thumbnailFrom(src: { path?: string | null; name?: string | null; ext?: string | null } | null | undefined): Thumbnail | null {
+  if (!src?.path) return null;
+  return { path: src.path, name: src.name ?? '', ext: src.ext ?? '' };
+}
+
+/**
+ * 요청에 넣을 썸네일 필드를 만든다.
+ * 서버는 null이면 기존 썸네일을 유지하므로, 기존 썸네일을 지울 때(clearIfNone)는 빈 문자열을 보낸다.
+ */
+export function toThumbnailFields(thumbnail: Thumbnail | null, clearIfNone = false): ThumbnailFields {
+  if (thumbnail) return { path: thumbnail.path, name: thumbnail.name, ext: thumbnail.ext };
+  return clearIfNone ? { path: '', name: '', ext: '' } : { path: null, name: null, ext: null };
+}
+
 /** 게시물 등록·수정 요청 (POST·PUT /v1/contents) */
-export interface ContentRequest {
+export interface ContentRequest extends Partial<ThumbnailFields> {
   ctntNo?: number;
   title: string;
   subTitle: string;
@@ -160,13 +191,16 @@ export interface ContentDraft {
   body?: string | null;
   cateNo?: number | null;
   tags?: { tagNo?: number | null; tagName: string }[];
+  path?: string | null;
+  name?: string | null;
+  ext?: string | null;
   inpUser?: string;
   inpDttm?: string;
   updDttm?: string;
 }
 
 /** 초안 저장 요청 — 임시저장은 미완성 내용을 허용하고 필수값 검증은 발행 시점에 한다. */
-export interface ContentDraftRequest {
+export interface ContentDraftRequest extends Partial<ThumbnailFields> {
   draftNo?: number;
   ctntNo?: number | null;
   title: string;

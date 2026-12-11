@@ -3,6 +3,8 @@
 import { useEffect, useRef } from 'react';
 import TagSelector from '@/components/TagSelector';
 import AlertMessage from '@/components/AlertMessage';
+import ThumbnailField from '@/components/ThumbnailField';
+import { Thumbnail } from '@/lib/api/types';
 
 interface FlatCategory {
   cateNo: number;
@@ -22,6 +24,10 @@ interface PostSettingsDrawerProps {
   onCateNoChange: (cateNo: number | null) => void;
   selectedTags: number[];
   onTagsChange: (tags: number[]) => void;
+  thumbnail: Thumbnail | null;
+  onThumbnailChange: (thumbnail: Thumbnail | null) => void;
+  /** 수정 중인 게시물 번호 (새 글이면 없음) */
+  ctntNo?: number;
   onSubmit: () => void;
   submitLabel: string;
   saving?: boolean;
@@ -38,6 +44,9 @@ export default function PostSettingsDrawer({
   onCateNoChange,
   selectedTags,
   onTagsChange,
+  thumbnail,
+  onThumbnailChange,
+  ctntNo,
   onSubmit,
   submitLabel,
   saving = false,
@@ -113,6 +122,19 @@ export default function PostSettingsDrawer({
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-5 space-y-6">
+          <div>
+            <h3 id="post-settings-thumbnail-label" className="mb-2 text-sm font-semibold tracking-wider uppercase text-text">
+              대표 이미지
+            </h3>
+            <ThumbnailField
+              value={thumbnail}
+              onChange={onThumbnailChange}
+              ctntNo={ctntNo}
+              disabled={saving}
+              labelId="post-settings-thumbnail-label"
+            />
+          </div>
+
           <div>
             <h3 id="post-settings-category-label" className="mb-2 text-sm font-semibold tracking-wider uppercase text-text">
               카테고리 <span className="text-danger" aria-hidden="true">*</span>

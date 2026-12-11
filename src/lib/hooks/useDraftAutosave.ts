@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Thumbnail } from '@/lib/api/types';
 
 export interface PostDraft {
   title: string;
@@ -8,6 +9,8 @@ export interface PostDraft {
   body: string;
   cateNo: number | null;
   tagNos: number[];
+  /** 대표 이미지 — 이 필드가 생기기 전에 저장된 임시저장에는 없다. */
+  thumbnail?: Thumbnail | null;
   savedAt: number;
 }
 

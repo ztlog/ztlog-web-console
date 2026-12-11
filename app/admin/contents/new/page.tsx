@@ -15,6 +15,7 @@ import DraftRestoreBanner from '@/components/DraftRestoreBanner';
 import AutosaveStatus from '@/components/AutosaveStatus';
 import PostSettingsDrawer from '@/components/PostSettingsDrawer';
 import BlogPreview from '@/components/BlogPreview';
+import { Thumbnail, thumbnailFrom, toThumbnailFields } from '@/lib/api/types';
 
 const DRAFT_KEY = 'ztlog:draft:contents:new';
 
@@ -37,6 +38,7 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [selectedCateNo, setSelectedCateNo] = useState<number | null>(null);
+  const [thumbnail, setThumbnail] = useState<Thumbnail | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   // 서버 초안 번호 — 초안 목록에서 열었거나 한 번 임시저장한 뒤에 채워진다.
@@ -66,6 +68,7 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
         setBody(draft.body ?? '');
         setSelectedCateNo(draft.cateNo ?? null);
         setSelectedTags((draft.tags ?? []).flatMap(t => (t.tagNo ? [t.tagNo] : [])));
+        setThumbnail(thumbnailFrom(draft));
       })
       .catch((e: unknown) => {
         if (cancelled) return;
@@ -81,8 +84,8 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
   // 세션 만료 등으로 작성 내용이 사라지지 않도록 로컬에 자동 임시저장
   useEffect(() => {
     if (draftLoading) return;
-    saveDraft({ title, subTitle, body, cateNo: selectedCateNo, tagNos: selectedTags });
-  }, [draftLoading, title, subTitle, body, selectedCateNo, selectedTags, saveDraft]);
+    saveDraft({ title, subTitle, body, cateNo: selectedCateNo, tagNos: selectedTags, thumbnail });
+  }, [draftLoading, title, subTitle, body, selectedCateNo, selectedTags, thumbnail, saveDraft]);
 
   // 저장하지 않은 내용이 있는 상태로 탭을 닫거나 이동하면 경고
   useEffect(() => {
@@ -101,6 +104,7 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
     setBody(pendingDraft.body);
     setSelectedCateNo(pendingDraft.cateNo);
     setSelectedTags(pendingDraft.tagNos);
+    setThumbnail(pendingDraft.thumbnail ?? null);
     dismissDraft();
   }
 
@@ -112,6 +116,8 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
       body,
       cateNo: selectedCateNo,
       tags: await toDraftTags(selectedTags),
+      // 초안 저장은 보낸 값으로 덮어쓰므로 썸네일이 없으면 null로 비운다.
+      ...toThumbnailFields(thumbnail),
     };
   }
 
@@ -159,6 +165,7 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
           body,
           cateNo: selectedCateNo,
           tags: selectedTags.map(tagNo => ({ tagNo })),
+          ...toThumbnailFields(thumbnail),
         });
       }
       clearDraft();
@@ -267,6 +274,8 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
         onCateNoChange={setSelectedCateNo}
         selectedTags={selectedTags}
         onTagsChange={setSelectedTags}
+        thumbnail={thumbnail}
+        onThumbnailChange={setThumbnail}
         onSubmit={submitPost}
         submitLabel="발행"
         saving={saving}

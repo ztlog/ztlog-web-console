@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { contentsApi } from '@/lib/api/contents';
 import { draftsApi, findEditDraft, parseDraftTime, saveContentDraft, toDraftTags } from '@/lib/api/drafts';
-import { Content, ContentDraft, isDeletedContent } from '@/lib/api/types';
+import { Content, ContentDraft, Thumbnail, isDeletedContent, thumbnailFrom, toThumbnailFields } from '@/lib/api/types';
 import TipTapEditor from '@/components/TipTapEditor';
 import { flattenCategories } from '@/lib/utils/category';
 import { markdownToPlainText } from '@/lib/utils/text';
@@ -36,6 +36,7 @@ export default function PostEditPage() {
   const [error, setError] = useState('');
   const [selectedCateNo, setSelectedCateNo] = useState<number | null>(null);
   const [categoryUnknown, setCategoryUnknown] = useState(false);
+  const [thumbnail, setThumbnail] = useState<Thumbnail | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   // 이 게시물의 서버 수정 초안 — 백엔드가 게시물당 하나만 허용하므로 임시저장은 항상 이 초안을 덮어쓴다.
@@ -71,6 +72,7 @@ export default function PostEditPage() {
           // 상세 응답에 cateNo가 없는 서버(백엔드 수정 반영 전)에서는 기존 카테고리를 채울 수 없어 다시 선택하도록 안내한다.
           if (postData.cateNo) setSelectedCateNo(postData.cateNo);
           else setCategoryUnknown(true);
+          setThumbnail(thumbnailFrom(postData));
         }
 
         // 초안 조회 실패(초안 테이블 미적용 서버 등)는 게시물 수정을 막지 않는다.
@@ -101,6 +103,7 @@ export default function PostEditPage() {
       setCategoryUnknown(false);
     }
     setSelectedTags((draft.tags ?? []).flatMap(t => (t.tagNo ? [t.tagNo] : [])));
+    setThumbnail(thumbnailFrom(draft));
     setServerDraft(null);
   }
 
@@ -117,6 +120,11 @@ export default function PostEditPage() {
     }
   }
 
+  // 서버는 썸네일 필드가 null이면 기존 값을 유지하므로, 원래 있던 썸네일을 지웠을 때만 빈 값을 보내 삭제한다.
+  function thumbnailRequestFields() {
+    return toThumbnailFields(thumbnail, thumbnailFrom(post) !== null);
+  }
+
   async function buildDraftRequest() {
     return {
       draftNo: draftNo ?? undefined,
@@ -126,6 +134,7 @@ export default function PostEditPage() {
       body,
       cateNo: selectedCateNo,
       tags: await toDraftTags(selectedTags),
+      ...thumbnailRequestFields(),
     };
   }
 
@@ -155,8 +164,8 @@ export default function PostEditPage() {
   // (그렇지 않으면 서버에서 막 불러온 내용이 곧바로 로컬 임시저장 내용을 덮어써 복구할 수 없게 됨)
   useEffect(() => {
     if (loading || pendingDraft) return;
-    saveDraft({ title, subTitle, body, cateNo: selectedCateNo, tagNos: selectedTags });
-  }, [loading, pendingDraft, title, subTitle, body, selectedCateNo, selectedTags, saveDraft]);
+    saveDraft({ title, subTitle, body, cateNo: selectedCateNo, tagNos: selectedTags, thumbnail });
+  }, [loading, pendingDraft, title, subTitle, body, selectedCateNo, selectedTags, thumbnail, saveDraft]);
 
   useEffect(() => {
     function handleBeforeUnload(e: BeforeUnloadEvent) {
@@ -175,6 +184,8 @@ export default function PostEditPage() {
     setBody(pendingDraft.body);
     setSelectedCateNo(pendingDraft.cateNo);
     setSelectedTags(pendingDraft.tagNos);
+    // 썸네일 필드가 생기기 전에 저장된 임시저장이면 현재 썸네일을 그대로 둔다.
+    if (pendingDraft.thumbnail !== undefined) setThumbnail(pendingDraft.thumbnail);
     dismissDraft();
   }
 
@@ -203,6 +214,7 @@ export default function PostEditPage() {
           body,
           cateNo: selectedCateNo,
           tags: selectedTags.map(tagNo => ({ tagNo })),
+          ...thumbnailRequestFields(),
         });
       }
       clearDraft();
@@ -335,6 +347,9 @@ export default function PostEditPage() {
         onCateNoChange={setSelectedCateNo}
         selectedTags={selectedTags}
         onTagsChange={setSelectedTags}
+        thumbnail={thumbnail}
+        onThumbnailChange={setThumbnail}
+        ctntNo={ctntNo}
         onSubmit={submitPost}
         submitLabel="수정 완료"
         saving={saving}
