@@ -1,34 +1,16 @@
 'use client';
 
-import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { authApi } from '@/lib/api/auth';
-import { UserInfo } from '@/lib/api/types';
+import { useAuth } from '@/lib/contexts/AuthContext';
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleString('ko-KR');
 }
 
 export default function ProfilePage() {
-  const [userInfo, setUserInfo] = useState<UserInfo | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    async function load() {
-      try {
-        const res = await authApi.getUserInfo();
-        if (res.data) setUserInfo(res.data);
-        else setError('사용자 정보를 불러오지 못했습니다.');
-      } catch {
-        setError('사용자 정보를 불러오지 못했습니다.');
-      } finally {
-        setLoading(false);
-      }
-    }
-    load();
-  }, []);
+  // 사용자 정보는 AuthContext가 로그인 시 한 번 불러와 헤더·사이드바와 함께 쓴다.
+  const { user: userInfo, userLoading: loading, userError: error } = useAuth();
 
   if (loading) {
     return (
@@ -55,16 +37,13 @@ export default function ProfilePage() {
       {/* Profile card */}
       <div className="bg-card rounded-lg shadow-sm border border-border p-6">
         <div className="flex items-center gap-6">
-          <div className="relative">
-            <Image
-              src="/profile.png"
-              alt="profile"
-              width={80}
-              height={80}
-              className="rounded-full object-cover ring-4 ring-primary/20"
-            />
-            <span className="absolute bottom-0 right-0 w-5 h-5 bg-success rounded-full ring-2 ring-card" />
-          </div>
+          <Image
+            src="/profile.png"
+            alt=""
+            width={80}
+            height={80}
+            className="rounded-full object-cover ring-4 ring-primary/20"
+          />
           <div>
             <h2 className="text-xl font-semibold text-text">{userInfo?.username ?? '-'}</h2>
             <p className="text-text-light text-sm mt-0.5">{userInfo?.userId ?? '-'}</p>
@@ -72,7 +51,7 @@ export default function ProfilePage() {
               <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4z" />
               </svg>
-              {userInfo?.grant ?? 'ADMIN'}
+              {userInfo?.grant ?? '-'}
             </span>
           </div>
         </div>

@@ -16,7 +16,7 @@ function formatDate(value?: string): string {
 }
 
 export default function SettingsPage() {
-  const { logout } = useAuth();
+  const { logout, user, userLoading } = useAuth();
 
   // 비밀번호 변경 state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -271,10 +271,10 @@ export default function SettingsPage() {
 
       {/* Session info */}
       <div className="bg-card rounded-lg shadow-sm border border-border p-6">
-        <h3 className="text-base font-semibold text-text mb-1">세션 관리</h3>
-        <p className="text-text-light text-sm mb-5">현재 로그인된 세션을 관리합니다</p>
-        <div className="flex items-center justify-between p-4 bg-bg rounded-lg border border-border">
-          <div className="flex items-center gap-3">
+        <h3 className="text-base font-semibold text-text mb-1">로그인 정보</h3>
+        <p className="text-text-light text-sm mb-5">이 브라우저에 로그인된 계정입니다</p>
+        <div className="flex items-center p-4 bg-bg rounded-lg border border-border">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 bg-primary/10 rounded-lg flex items-center justify-center">
               <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
@@ -285,15 +285,13 @@ export default function SettingsPage() {
                 />
               </svg>
             </div>
-            <div>
-              <p className="text-sm font-medium text-text">현재 세션</p>
-              <p className="text-xs text-text-light mt-0.5">현재 기기에서 로그인됨</p>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-text truncate">
+                {userLoading ? '불러오는 중...' : user ? `${user.username} (${user.userId})` : '사용자 정보를 불러오지 못했습니다'}
+              </p>
+              {user && <p className="text-xs text-text-light mt-0.5">권한: {user.grant}</p>}
             </div>
           </div>
-          <span className="flex items-center gap-1.5 text-xs text-success font-medium">
-            <span className="w-1.5 h-1.5 bg-success rounded-full" />
-            활성
-          </span>
         </div>
         <div className="mt-4">
           <button

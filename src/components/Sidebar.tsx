@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
+import { useAuth } from '@/lib/contexts/AuthContext';
 
 interface MenuItem {
   label: string;
@@ -61,6 +62,7 @@ const menuItems: MenuItem[] = [
 
 export default function Sidebar({ open, onOpenChange }: SidebarProps) {
   const pathname = usePathname();
+  const { user, userLoading } = useAuth();
   const [expandedMenus, setExpandedMenus] = useState<Record<string, boolean>>({ '게시물': true });
 
   // lg 미만에서 사이드바가 닫혀 있으면 화면 밖으로 밀려 보이지 않지만 DOM에는 남아 있어
@@ -247,11 +249,18 @@ export default function Sidebar({ open, onOpenChange }: SidebarProps) {
         {/* Footer */}
         <div className="p-4 border-t border-white/10">
           <div className="flex items-center gap-3 px-2">
-            <Image src="/profile.png" alt="profile" width={32} height={32} className="rounded-full object-cover" />
-            <div>
-              <p className="text-white text-sm font-medium">Admin</p>
-              <p className="text-gray-400 text-xs">관리자</p>
-            </div>
+            <Image src="/profile.png" alt="" width={32} height={32} className="rounded-full object-cover" />
+            {userLoading ? (
+              <div aria-hidden="true" className="space-y-1.5">
+                <div className="w-16 h-3.5 rounded bg-white/10 animate-pulse" />
+                <div className="w-10 h-3 rounded bg-white/10 animate-pulse" />
+              </div>
+            ) : (
+              <div className="min-w-0">
+                <p className="text-white text-sm font-medium truncate">{user?.username ?? '사용자'}</p>
+                <p className="text-gray-400 text-xs truncate">{user ? `${user.userId} · ${user.grant}` : '-'}</p>
+              </div>
+            )}
           </div>
         </div>
       </aside>
