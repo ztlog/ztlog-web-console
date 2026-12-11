@@ -480,9 +480,8 @@ export default function CategoriesPage() {
     setError('');
     try {
       const res = await categoriesApi.getList();
-      const data = res.data as any;
-      const list: Category[] =
-        data?.list || data?.content || data?.categories || (Array.isArray(data) ? data : []);
+      // 목록 응답은 상위 분류 배열이다.
+      const list: Category[] = Array.isArray(res.data) ? res.data : [];
       setTree(list);
       setAllFlat(flattenTree(list));
     } catch (e: unknown) {

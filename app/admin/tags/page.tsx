@@ -2,7 +2,7 @@
 
 import { useEffect, useState, FormEvent } from 'react';
 import { tagsApi } from '@/lib/api/tags';
-import { Tag } from '@/lib/api/types';
+import { Tag, pageItems } from '@/lib/api/types';
 import ConfirmModal from '@/components/ConfirmModal';
 import AlertMessage from '@/components/AlertMessage';
 
@@ -22,8 +22,7 @@ export default function TagsPage() {
     try {
       const res = await tagsApi.getList(1);
       if (res.data) {
-        const data = res.data as any;
-        setTagList(data.list || data.content || []);
+        setTagList(pageItems(res.data));
       }
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
@@ -195,11 +194,11 @@ export default function TagsPage() {
                     </td>
                     <td className="px-6 py-3.5">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
-                        {(tag as any).tagCount ?? 0}
+                        {tag.tagCount ?? 0}
                       </span>
                     </td>
                     <td className="px-6 py-3.5 text-sm text-text-light">
-                      {(tag as any).inpDttm ? new Date((tag as any).inpDttm).toLocaleDateString('ko-KR') : '-'}
+                      {tag.inpDttm ? new Date(tag.inpDttm).toLocaleDateString('ko-KR') : '-'}
                     </td>
                     <td className="px-6 py-3.5">
                       {editingId === tag.tagNo ? (

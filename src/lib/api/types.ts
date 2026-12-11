@@ -1,5 +1,7 @@
+/** 공통 응답. 등록·수정·삭제는 data에 처리 결과 문구를 담는다. */
 export interface ApiResponse<T> {
-  code: string;
+  status: number;
+  code: 'SUCCESS' | 'FAIL';
   message?: string;
   data?: T;
 }
@@ -25,17 +27,23 @@ export interface PendingUser {
   inpDttm?: string;
 }
 
+/** 게시물에 붙은 태그 */
+export interface ContentTag {
+  tagNo: number;
+  tagName: string;
+}
+
+/** 게시물 목록 항목·상세 (GET /v1/contents, /v1/contents/{ctntNo}) */
 export interface Content {
   ctntNo: number;
   title: string;
   subTitle?: string;
-  /** 본문 필드 — 백엔드에 따라 body 또는 content로 반환될 수 있음 */
   body?: string;
-  content?: string;
   cateNo?: number | null;
-  /** 태그 필드 — 백엔드에 따라 tags 또는 tagList로 반환될 수 있음 */
-  tags?: { tagNo: number }[];
-  tagList?: { tagNo: number }[];
+  tags?: ContentTag[];
+  path?: string | null;
+  name?: string | null;
+  ext?: string | null;
   /** 소프트 삭제 여부 — 목록·검색은 서버가 삭제된 글을 제외하지만 상세 조회는 삭제된 글도 내려준다 */
   deletedYn?: 'Y' | 'N';
   inpUser?: string;
@@ -48,53 +56,93 @@ export function isDeletedContent(content: Pick<Content, 'deletedYn'>): boolean {
   return content.deletedYn === 'Y';
 }
 
+/** 게시물 등록·수정 요청 (POST·PUT /v1/contents) */
+export interface ContentRequest {
+  ctntNo?: number;
+  title: string;
+  subTitle: string;
+  body: string;
+  cateNo: number | null;
+  tags: { tagNo: number }[];
+}
+
+/** 태그 목록 항목 (GET /v1/tags) */
 export interface Tag {
   tagNo: number;
+  tagName: string;
+  /** 이 태그가 붙은 게시물 수 */
+  tagCount?: number;
+  inpDttm?: string;
+  updDttm?: string;
+}
+
+/** 태그 상세 (GET /v1/tags/{tagNo}) */
+export interface TagDetail {
+  tagNo: number;
+  tagName: string;
+  inpDttm?: string;
+  updDttm?: string;
+}
+
+/** 태그 등록·수정 요청 (POST·PUT /v1/tags) */
+export interface TagRequest {
+  tagNo?: number;
   tagName: string;
   sort?: number;
 }
 
+/** 대시보드 통계 (GET /v1/main) */
 export interface DashboardStats {
-  totalPosts?: number;
-  totalViews?: number;
-  totalComments?: number;
-  totalTags?: number;
+  totalPostCount: number;
+  totalTagCount: number;
+  totalViewCount: number;
+  totalCommentCount: number;
 }
 
+/** 페이지 목록 응답 (게시물·태그·초안 목록) */
 export interface PaginatedResponse<T> {
-  content?: T[];
-  list?: T[];
-  totalPages?: number;
-  totalElements?: number;
+  /** 이번 페이지의 항목 수 */
   count?: number;
   totalCount?: number;
-  page?: number;
+  totalPages?: number;
+  currentPage?: number;
+  pageSize?: number;
+  hasNext?: boolean;
+  hasPrevious?: boolean;
+  list?: T[];
 }
 
 export function pageItems<T>(data: PaginatedResponse<T> | T[]): T[] {
   // 래퍼 없이 배열을 그대로 반환하는 엔드포인트도 있어 배열 응답을 먼저 처리한다.
   if (Array.isArray(data)) return data;
-  return data.content ?? data.list ?? [];
+  return data.list ?? [];
 }
 
 export function pageTotalElements<T>(data: PaginatedResponse<T>, fallback: number): number {
-  // 백엔드의 count는 페이지 크기 상수(PAGE_LIST_SIZE)라 전체 개수로 쓰면 안 된다.
-  return data.totalElements ?? data.totalCount ?? fallback;
+  // count는 이번 페이지의 항목 수라 전체 개수로 쓰면 안 된다.
+  return data.totalCount ?? fallback;
 }
 
 export function pageTotalPages<T>(data: PaginatedResponse<T>, itemCount: number): number {
-  return (data.totalPages ?? Math.ceil((data.totalElements ?? itemCount) / 10)) || 1;
+  return (data.totalPages ?? Math.ceil((data.totalCount ?? itemCount) / 10)) || 1;
 }
 
 export type ContentSearchType = 'TITLE' | 'CONTENT' | 'TITLE_CONTENT' | 'TAG';
 
+/** 분류 (GET /v1/categories). 목록 응답은 상위 분류 배열이고 하위 분류는 categories에 담긴다. */
 export interface Category {
   cateNo: number;
   cateNm: string;
   cateDepth: number;
+  /** 등록·수정 요청에만 쓰인다. 목록 응답에는 없다. */
   upperCateNo?: number | null;
   dispOrd?: number;
   useYn: 'Y' | 'N';
+  /** 이 분류에 속한 게시물 수 */
+  contentCount?: number;
+  inpUser?: string;
+  inpDttm?: string;
+  updDttm?: string;
   categories?: Category[];
 }
 

@@ -7,7 +7,7 @@ import AlertMessage from '@/components/AlertMessage';
 import { dashboardApi } from '@/lib/api/dashboard';
 import { contentsApi } from '@/lib/api/contents';
 import { tagsApi } from '@/lib/api/tags';
-import { Content, Tag, isDeletedContent } from '@/lib/api/types';
+import { Content, Tag, isDeletedContent, pageItems } from '@/lib/api/types';
 import DeletedBadge from '@/components/DeletedBadge';
 
 interface Stats {
@@ -39,24 +39,21 @@ export default function DashboardPage() {
         ]);
 
         if (mainRes.data) {
-          const d = mainRes.data as any;
+          const d = mainRes.data;
           setStats({
-            totalPosts: d.totalPostCount ?? d.totalPosts ?? 0,
-            totalTags: d.totalTagCount ?? d.totalTags ?? 0,
-            totalViews: d.totalViewCount ?? d.totalViews ?? 0,
-            totalComments: d.totalCommentCount ?? d.totalComments ?? 0,
+            totalPosts: d.totalPostCount ?? 0,
+            totalTags: d.totalTagCount ?? 0,
+            totalViews: d.totalViewCount ?? 0,
+            totalComments: d.totalCommentCount ?? 0,
           });
         }
 
         if (contentsRes.data) {
-          const data = contentsRes.data as any;
-          const list = data.list || data.content || [];
-          setRecentPosts(list.slice(0, 5));
+          setRecentPosts(pageItems(contentsRes.data).slice(0, 5));
         }
 
         if (tagsRes.data) {
-          const data = tagsRes.data as any;
-          setTags(data.list || data.content || []);
+          setTags(pageItems(tagsRes.data));
         }
       } catch (e: unknown) {
         setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
@@ -189,7 +186,7 @@ export default function DashboardPage() {
                   <li key={tag.tagNo} className="flex items-center justify-between">
                     <span className="text-sm text-text">{tag.tagName}</span>
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
-                      {(tag as any).tagCount ?? 0}개 게시물
+                      {tag.tagCount ?? 0}개 게시물
                     </span>
                   </li>
                 ))}

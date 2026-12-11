@@ -1,5 +1,5 @@
 import { api } from './client';
-import { Content, ApiResponse, PaginatedResponse, ContentSearchType } from './types';
+import { Content, ContentRequest, ApiResponse, PaginatedResponse, ContentSearchType } from './types';
 
 export const contentsApi = {
   getList: (page: number = 1): Promise<ApiResponse<PaginatedResponse<Content>>> =>
@@ -8,13 +8,13 @@ export const contentsApi = {
   getDetail: (ctntNo: number): Promise<ApiResponse<Content>> =>
     api.get(`/v1/contents/${ctntNo}`),
 
-  create: (data: Partial<Content>): Promise<ApiResponse<Content>> =>
+  create: (data: ContentRequest): Promise<ApiResponse<string>> =>
     api.post('/v1/contents', data),
 
-  update: (data: Partial<Content>): Promise<ApiResponse<Content>> =>
+  update: (data: ContentRequest): Promise<ApiResponse<string>> =>
     api.put('/v1/contents', data),
 
-  delete: (ctntNo: number): Promise<ApiResponse<void>> =>
+  delete: (ctntNo: number): Promise<ApiResponse<string>> =>
     api.delete(`/v1/contents/${ctntNo}`),
 
   search: (type: ContentSearchType, param: string, page: number = 1): Promise<ApiResponse<PaginatedResponse<Content>>> =>

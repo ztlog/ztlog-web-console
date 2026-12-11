@@ -46,7 +46,7 @@ interface RequestOptions extends RequestInit {
   headers?: Record<string, string>;
 }
 
-export async function apiClient<T = any>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+export async function apiClient<T = unknown>(endpoint: string, options: RequestOptions = {}): Promise<T> {
   const token = getAccessToken();
   const refreshToken = getRefreshToken();
   const headers: Record<string, string> = {
@@ -85,7 +85,7 @@ export async function apiClient<T = any>(endpoint: string, options: RequestOptio
 }
 
 export const api = {
-  get: <T = any>(endpoint: string, params?: Record<string, any>): Promise<T> => {
+  get: <T = unknown>(endpoint: string, params?: Record<string, string | number | boolean>): Promise<T> => {
     const url = params
       ? `${endpoint}?${new URLSearchParams(
           Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)]))
@@ -93,12 +93,12 @@ export const api = {
       : endpoint;
     return apiClient<T>(url);
   },
-  post: <T = any>(endpoint: string, data: unknown): Promise<T> =>
+  post: <T = unknown>(endpoint: string, data: unknown): Promise<T> =>
     apiClient<T>(endpoint, { method: 'POST', body: JSON.stringify(data) }),
-  put: <T = any>(endpoint: string, data: unknown): Promise<T> =>
+  put: <T = unknown>(endpoint: string, data: unknown): Promise<T> =>
     apiClient<T>(endpoint, { method: 'PUT', body: JSON.stringify(data) }),
-  patch: <T = any>(endpoint: string, data: unknown): Promise<T> =>
+  patch: <T = unknown>(endpoint: string, data: unknown): Promise<T> =>
     apiClient<T>(endpoint, { method: 'PATCH', body: JSON.stringify(data) }),
-  delete: <T = any>(endpoint: string): Promise<T> =>
+  delete: <T = unknown>(endpoint: string): Promise<T> =>
     apiClient<T>(endpoint, { method: 'DELETE' })
 };

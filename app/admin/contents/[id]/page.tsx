@@ -60,11 +60,11 @@ export default function PostEditPage() {
           const postData = contentRes.data;
           setPost(postData);
           setTitle(postData.title || '');
-          const bodyContent = postData.body || postData.content || '';
+          const bodyContent = postData.body || '';
           setBody(bodyContent);
           const subTitleValue = postData.subTitle || markdownToPlainText(bodyContent);
           setSubTitle(subTitleValue);
-          const linkedTags = postData.tags || postData.tagList || [];
+          const linkedTags = postData.tags || [];
           if (linkedTags.length > 0) {
             setSelectedTags(linkedTags.map(t => t.tagNo));
           }
