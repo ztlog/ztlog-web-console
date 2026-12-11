@@ -2,7 +2,7 @@
 
 import { useEffect, useState, FormEvent } from 'react';
 import { tagsApi } from '@/lib/api/tags';
-import { Tag, pageItems } from '@/lib/api/types';
+import { Tag } from '@/lib/api/types';
 import ConfirmModal from '@/components/ConfirmModal';
 import AlertMessage from '@/components/AlertMessage';
 
@@ -20,10 +20,7 @@ export default function TagsPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await tagsApi.getList(1);
-      if (res.data) {
-        setTagList(pageItems(res.data));
-      }
+      setTagList(await tagsApi.getAll());
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
     } finally {

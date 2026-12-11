@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { tagsApi } from '@/lib/api/tags';
-import { Tag, pageItems } from '@/lib/api/types';
+import { Tag } from '@/lib/api/types';
 
 interface TagSelectorProps {
   selectedTags: number[];
@@ -20,21 +20,7 @@ export default function TagSelector({ selectedTags, onChange, disabled }: TagSel
 
   async function loadTags() {
     try {
-      const firstRes = await tagsApi.getList(1);
-      const firstData = firstRes.data;
-      const firstList = firstData ? pageItems(firstData) : [];
-      const totalPages = firstData?.totalPages ?? 1;
-
-      if (totalPages <= 1) {
-        setAllTags(firstList);
-        return;
-      }
-
-      const rest = await Promise.all(
-        Array.from({ length: totalPages - 1 }, (_, i) => tagsApi.getList(i + 2))
-      );
-      const allLists = rest.flatMap(res => res.data ? pageItems(res.data) : []);
-      setAllTags([...firstList, ...allLists]);
+      setAllTags(await tagsApi.getAll());
     } catch {
       // 태그 목록 로딩 실패는 무시
     }

@@ -32,10 +32,10 @@ export default function DashboardPage() {
   useEffect(() => {
     async function loadData() {
       try {
-        const [mainRes, contentsRes, tagsRes] = await Promise.all([
+        const [mainRes, contentsRes, allTags] = await Promise.all([
           dashboardApi.getMain(),
           contentsApi.getList(1),
-          tagsApi.getList(1),
+          tagsApi.getAll(),
         ]);
 
         if (mainRes.data) {
@@ -52,9 +52,7 @@ export default function DashboardPage() {
           setRecentPosts(pageItems(contentsRes.data).slice(0, 5));
         }
 
-        if (tagsRes.data) {
-          setTags(pageItems(tagsRes.data));
-        }
+        setTags(allTags);
       } catch (e: unknown) {
         setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
       } finally {
