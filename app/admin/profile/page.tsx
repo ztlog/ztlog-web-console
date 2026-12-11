@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import UserAvatar from '@/components/UserAvatar';
 import Link from 'next/link';
 import { useAuth } from '@/lib/contexts/AuthContext';
 
@@ -37,13 +37,7 @@ export default function ProfilePage() {
       {/* Profile card */}
       <div className="bg-card rounded-lg shadow-sm border border-border p-6">
         <div className="flex items-center gap-6">
-          <Image
-            src="/profile.png"
-            alt=""
-            width={80}
-            height={80}
-            className="rounded-full object-cover ring-4 ring-primary/20"
-          />
+          <UserAvatar name={userInfo?.username} size={80} className="ring-4 ring-primary/20" />
           <div>
             <h2 className="text-xl font-semibold text-text">{userInfo?.username ?? '-'}</h2>
             <p className="text-text-light text-sm mt-0.5">{userInfo?.userId ?? '-'}</p>

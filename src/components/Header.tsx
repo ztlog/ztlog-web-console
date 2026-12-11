@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/contexts/AuthContext';
 import { authApi } from '@/lib/api/auth';
 import { AuthExpiredError } from '@/lib/api/client';
 import Link from 'next/link';
-import Image from 'next/image';
+import UserAvatar from '@/components/UserAvatar';
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -218,7 +218,7 @@ export default function Header({ onToggleSidebar, sidebarOpen }: HeaderProps) {
               aria-controls="profile-menu"
               className={`flex items-center gap-2 hover:bg-bg rounded-lg px-2 py-1.5 transition-colors ${focusRing}`}
             >
-              <Image src="/profile.png" alt="" width={32} height={32} className="rounded-full object-cover" />
+              <UserAvatar name={user?.username} size={32} />
               {userLoading ? (
                 <span aria-hidden="true" className="hidden sm:block w-14 h-4 rounded bg-bg animate-pulse" />
               ) : (

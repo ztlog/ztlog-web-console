@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useAuth } from '@/lib/contexts/AuthContext';
+import UserAvatar from '@/components/UserAvatar';
 
 interface MenuItem {
   label: string;
@@ -249,7 +250,7 @@ export default function Sidebar({ open, onOpenChange }: SidebarProps) {
         {/* Footer */}
         <div className="p-4 border-t border-white/10">
           <div className="flex items-center gap-3 px-2">
-            <Image src="/profile.png" alt="" width={32} height={32} className="rounded-full object-cover" />
+            <UserAvatar name={user?.username} size={32} colorClassName="bg-white/15 text-white" />
             {userLoading ? (
               <div aria-hidden="true" className="space-y-1.5">
                 <div className="w-16 h-3.5 rounded bg-white/10 animate-pulse" />
