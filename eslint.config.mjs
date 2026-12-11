@@ -5,6 +5,13 @@ import nextTs from 'eslint-config-next/typescript';
 export default defineConfig([
   ...nextVitals,
   ...nextTs,
+  {
+    rules: {
+      // 목록 화면은 effect에서 조회 함수를 호출하고, 그 함수가 시작할 때 로딩 상태를 켠다(setLoading(true)).
+      // 렌더링이 한 번 더 일어날 뿐 동작에는 문제가 없어 오류 대신 경고로 둔다.
+      'react-hooks/set-state-in-effect': 'warn',
+    },
+  },
   globalIgnores([
     '.next/**',
     'out/**',

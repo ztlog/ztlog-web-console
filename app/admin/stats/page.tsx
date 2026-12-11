@@ -113,9 +113,11 @@ export default function StatsPage() {
   const [error, setError] = useState('');
   const [actionStatus, setActionStatus] = useState<Record<string, ActionStatus>>({});
 
+  // 처음 진입할 때만 불러온다. 기간을 바꾼 뒤에는 '조회' 버튼으로 다시 불러오므로 startDate·endDate를 의존성에 넣지 않는다.
   useEffect(() => {
     loadInitialData();
     loadDailyGrowth();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function loadInitialData() {

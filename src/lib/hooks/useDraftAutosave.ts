@@ -13,6 +13,17 @@ export interface PostDraft {
 
 const DEBOUNCE_MS = 3000;
 
+function readDraft(storageKey: string): PostDraft | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(storageKey);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    // 손상된 데이터나 접근 불가 환경(프라이빗 모드 등)은 조용히 무시
+    return null;
+  }
+}
+
 function isMeaningful(title: string, body: string): boolean {
   const trimmedBody = body.trim();
   return title.trim() !== '' || (trimmedBody !== '' && trimmedBody !== '<p></p>');
@@ -23,18 +34,19 @@ function isMeaningful(title: string, body: string): boolean {
  * 세션 만료로 강제 로그아웃되거나 탭이 실수로 닫혀도 마지막 입력 내용을 복구할 수 있게 한다.
  */
 export function useDraftAutosave(storageKey: string) {
-  const [pendingDraft, setPendingDraft] = useState<PostDraft | null>(null);
+  // 복구할 초안은 storageKey별로 처음 렌더링할 때 읽는다. 키가 바뀌면(다른 글로 이동) 다시 읽는다.
+  // 관리 화면은 AuthProvider가 마운트된 뒤에만 그려지므로 서버 렌더링 결과와 어긋나지 않는다.
+  const [draftState, setDraftState] = useState(() => ({ key: storageKey, draft: readDraft(storageKey) }));
+  if (draftState.key !== storageKey) {
+    setDraftState({ key: storageKey, draft: readDraft(storageKey) });
+  }
+  const pendingDraft = draftState.key === storageKey ? draftState.draft : null;
+  const setPendingDraft = useCallback(
+    (draft: PostDraft | null) => setDraftState((prev) => ({ ...prev, draft })),
+    []
+  );
   const [lastSavedAt, setLastSavedAt] = useState<number | null>(null);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) setPendingDraft(JSON.parse(raw));
-    } catch {
-      // 손상된 데이터나 접근 불가 환경(프라이빗 모드 등)은 조용히 무시
-    }
-  }, [storageKey]);
 
   useEffect(() => {
     return () => {
@@ -65,11 +77,11 @@ export function useDraftAutosave(storageKey: string) {
     }
     setPendingDraft(null);
     setLastSavedAt(null);
-  }, [storageKey]);
+  }, [storageKey, setPendingDraft]);
 
   const dismissDraft = useCallback(() => {
     setPendingDraft(null);
-  }, []);
+  }, [setPendingDraft]);
 
   return { pendingDraft, lastSavedAt, saveDraft, clearDraft, dismissDraft };
 }
