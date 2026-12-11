@@ -11,6 +11,7 @@ import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
 import { Markdown } from 'tiptap-markdown';
 import { common, createLowlight } from 'lowlight';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { filesApi, validateImageFile, IMAGE_UPLOAD_ACCEPT } from '@/lib/api/files';
 
 const lowlight = createLowlight(common);
 
@@ -65,6 +66,10 @@ export default function TipTapEditor({ value, onChange, disabled = false, placeh
   const [imageUrl, setImageUrl] = useState('');
   const [imageAlt, setImageAlt] = useState('');
   const imageUrlInputRef = useRef<HTMLInputElement>(null);
+  const imageAltInputRef = useRef<HTMLInputElement>(null);
+  const imageFileInputRef = useRef<HTMLInputElement>(null);
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageUploadError, setImageUploadError] = useState('');
   // 에디터가 마지막으로 내보낸 마크다운. 부모를 거쳐 되돌아온 value와 비교해
   // 외부에서 바뀐 값(초안 복원, 서버 데이터 로드 등)일 때만 setContent를 실행한다.
   const lastEmittedRef = useRef(value);
@@ -130,6 +135,7 @@ export default function TipTapEditor({ value, onChange, disabled = false, placeh
   const openImageInput = useCallback(() => {
     setImageUrl('');
     setImageAlt('');
+    setImageUploadError('');
     setShowLinkInput(false);
     setShowImageInput(true);
     setTimeout(() => imageUrlInputRef.current?.focus(), 0);
@@ -149,6 +155,30 @@ export default function TipTapEditor({ value, onChange, disabled = false, placeh
     setShowImageInput(false);
     setImageUrl('');
     setImageAlt('');
+    setImageUploadError('');
+  }, []);
+
+  // 파일을 업로드해 받은 URL을 URL 칸에 채운다. 삽입은 사용자가 대체 텍스트를 확인한 뒤 '삽입'으로 한다.
+  const uploadImageFile = useCallback(async (file: File) => {
+    const invalid = validateImageFile(file);
+    if (invalid) {
+      setImageUploadError(invalid);
+      return;
+    }
+    setImageUploadError('');
+    setImageUploading(true);
+    try {
+      const res = await filesApi.uploadImage(file);
+      const url = res.data?.filePath;
+      if (!url) throw new Error('업로드 응답에 이미지 주소가 없습니다.');
+      setImageUrl(url);
+      setImageAlt(prev => prev || file.name.replace(/\.[^.]+$/, ''));
+      setTimeout(() => imageAltInputRef.current?.focus(), 0);
+    } catch (e) {
+      setImageUploadError(e instanceof Error ? `이미지 업로드에 실패했습니다. (${e.message})` : '이미지 업로드에 실패했습니다.');
+    } finally {
+      setImageUploading(false);
+    }
   }, []);
 
   if (!editor) return null;
@@ -279,6 +309,32 @@ export default function TipTapEditor({ value, onChange, disabled = false, placeh
       {showImageInput && (
         <div className="flex flex-col gap-2 px-3 py-2.5 border-b border-border bg-bg/50">
           <div className="flex items-center gap-2">
+            <input
+              ref={imageFileInputRef}
+              type="file"
+              accept={IMAGE_UPLOAD_ACCEPT}
+              className="hidden"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={e => {
+                const file = e.target.files?.[0];
+                // 같은 파일을 다시 고를 수 있도록 값을 비운다.
+                e.target.value = '';
+                if (file) uploadImageFile(file);
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => imageFileInputRef.current?.click()}
+              disabled={imageUploading}
+              className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border border-border text-text rounded-lg bg-white hover:bg-bg transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+            >
+              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0-12l-4 4m4-4l4 4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {imageUploading ? '업로드 중...' : '파일 업로드'}
+            </button>
+            <span className="text-xs text-text-light shrink-0" aria-hidden="true">또는</span>
             <label htmlFor="tiptap-image-url" className="sr-only">이미지 URL</label>
             <input
               id="tiptap-image-url"
@@ -298,6 +354,7 @@ export default function TipTapEditor({ value, onChange, disabled = false, placeh
             <label htmlFor="tiptap-image-alt" className="sr-only">대체 텍스트 (이미지 설명)</label>
             <input
               id="tiptap-image-alt"
+              ref={imageAltInputRef}
               type="text"
               value={imageAlt}
               onChange={e => setImageAlt(e.target.value)}
@@ -311,7 +368,7 @@ export default function TipTapEditor({ value, onChange, disabled = false, placeh
             <button
               type="button"
               onClick={applyImage}
-              disabled={!imageUrl.trim()}
+              disabled={!imageUrl.trim() || imageUploading}
               className="px-3 py-1.5 text-sm bg-primary text-white rounded-lg hover:bg-primary-hover transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
             >
               삽입
@@ -324,6 +381,9 @@ export default function TipTapEditor({ value, onChange, disabled = false, placeh
               취소
             </button>
           </div>
+          <p role={imageUploadError ? 'alert' : undefined} className={`text-xs ${imageUploadError ? 'text-danger' : 'text-text-light'}`}>
+            {imageUploadError || 'JPG, PNG, GIF, WebP · 최대 10MB'}
+          </p>
         </div>
       )}
 

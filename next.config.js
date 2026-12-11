@@ -16,7 +16,8 @@ const nextConfig = {
               "default-src 'self'",
               `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
               "style-src 'self' 'unsafe-inline'",
-              "img-src 'self' data: blob:",
+              // 업로드 이미지는 백엔드가 S3 URL(https://<bucket>.s3.ap-northeast-2.amazonaws.com/...)로 돌려준다.
+              "img-src 'self' data: blob: https://*.s3.ap-northeast-2.amazonaws.com",
               "font-src 'self'",
               "connect-src 'self'",
               "object-src 'none'",

@@ -50,7 +50,8 @@ export async function apiClient<T = unknown>(endpoint: string, options: RequestO
   const token = getAccessToken();
   const refreshToken = getRefreshToken();
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json;charset=UTF-8',
+    // FormData는 브라우저가 boundary를 포함한 multipart Content-Type을 직접 붙여야 하므로 지정하지 않는다.
+    ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json;charset=UTF-8' }),
     ...options.headers
   };
 
@@ -100,5 +101,8 @@ export const api = {
   patch: <T = unknown>(endpoint: string, data: unknown): Promise<T> =>
     apiClient<T>(endpoint, { method: 'PATCH', body: JSON.stringify(data) }),
   delete: <T = unknown>(endpoint: string): Promise<T> =>
-    apiClient<T>(endpoint, { method: 'DELETE' })
+    apiClient<T>(endpoint, { method: 'DELETE' }),
+  /** multipart/form-data 업로드 */
+  upload: <T = unknown>(endpoint: string, formData: FormData): Promise<T> =>
+    apiClient<T>(endpoint, { method: 'POST', body: formData })
 };
