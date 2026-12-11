@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { statsApi, ViewRankingItem, DailyGrowthItem, CommentStatsSummary } from '@/lib/api/stats';
 import AlertMessage from '@/components/AlertMessage';
+import ContentPicker, { PickedContent } from '@/components/ContentPicker';
 
 function getToday() {
   return new Date().toISOString().slice(0, 10);
@@ -105,7 +106,7 @@ export default function StatsPage() {
   const [viewRanking, setViewRanking] = useState<ViewRankingItem[]>([]);
   const [dailyGrowth, setDailyGrowth] = useState<DailyGrowthItem[]>([]);
   const [commentStats, setCommentStats] = useState<CommentStatsSummary | null>(null);
-  const [targetCtntNo, setTargetCtntNo] = useState('');
+  const [targetContent, setTargetContent] = useState<PickedContent | null>(null);
   const [startDate, setStartDate] = useState(getSevenDaysAgo);
   const [endDate, setEndDate] = useState(getToday);
   const [loading, setLoading] = useState(true);
@@ -174,18 +175,16 @@ export default function StatsPage() {
     }
   }
 
-  const parsedCtntNo = Number(targetCtntNo);
-  const hasCtntNo = targetCtntNo.trim() !== '' && Number.isInteger(parsedCtntNo) && parsedCtntNo > 0;
-
   const globalActions = [
     { key: 'collectDailyStats', label: '일별 통계 기록', fn: () => statsApi.collectDailyStats() },
     { key: 'collectViewRawLogs', label: '조회수 로우 데이터 추출', fn: () => statsApi.collectViewRawLogs(startDate, endDate) },
   ];
 
-  // 백엔드가 게시물 한 건 단위로만 처리하므로 ctntNo가 있어야 실행할 수 있다.
+  // 백엔드가 게시물 한 건 단위로만 처리하므로 게시물을 골라야 실행할 수 있다(선택 전에는 버튼이 비활성화된다).
+  const targetCtntNo = targetContent?.ctntNo ?? 0;
   const postActions = [
-    { key: 'syncTotalViews', label: '누적 조회수 업데이트', fn: () => statsApi.syncTotalViews(parsedCtntNo) },
-    { key: 'syncCommentStats', label: '댓글 수 업데이트', fn: () => statsApi.syncCommentStats(parsedCtntNo) },
+    { key: 'syncTotalViews', label: '누적 조회수 업데이트', fn: () => statsApi.syncTotalViews(targetCtntNo) },
+    { key: 'syncCommentStats', label: '댓글 수 업데이트', fn: () => statsApi.syncCommentStats(targetCtntNo) },
   ];
 
   function renderActionButton({ key, label, fn }: { key: string; label: string; fn: () => Promise<unknown> }, disabled = false) {
@@ -235,19 +234,11 @@ export default function StatsPage() {
 
         <div className="border-t border-border mt-5 pt-5">
           <h3 className="text-sm font-medium text-text mb-3">게시물별 갱신</h3>
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <label htmlFor="stats-ctnt-no" className="text-sm text-text-light shrink-0">게시물 번호</label>
-            <input
-              id="stats-ctnt-no"
-              type="number"
-              min={1}
-              inputMode="numeric"
-              value={targetCtntNo}
-              onChange={e => setTargetCtntNo(e.target.value)}
-              placeholder="예: 12"
-              className="input-date sm:w-32"
-            />
-            {postActions.map(action => renderActionButton(action, !hasCtntNo))}
+          <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+            <ContentPicker value={targetContent} onChange={setTargetContent} />
+            <div className="flex flex-wrap gap-3">
+              {postActions.map(action => renderActionButton(action, !targetContent))}
+            </div>
           </div>
         </div>
       </div>
