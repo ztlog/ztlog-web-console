@@ -39,6 +39,29 @@ export interface ActiveUser {
   inpDttm?: string;
 }
 
+/** 알림 종류 (가입 신청 / 새 댓글 / 통계 배치 실패) */
+export type NotiType = 'SIGNUP' | 'COMMENT' | 'BATCH';
+
+/** 알림 (GET /v1/noti 목록 항목) */
+export interface Noti {
+  notiNo: number;
+  notiType: NotiType;
+  message: string;
+  /** 클릭 시 이동할 어드민 경로 */
+  link?: string | null;
+  readYn: 'Y' | 'N';
+  /** yyyy-MM-dd HH:mm:ss */
+  inpDttm: string;
+}
+
+/** 알림 목록 응답 (GET /v1/noti) */
+export interface NotiList {
+  /** 안 읽은 알림 수 (목록에 없는 오래된 알림 포함) */
+  unreadCount: number;
+  /** 최근 알림 (최신순) */
+  list: Noti[];
+}
+
 /** 게시물에 붙은 태그 */
 export interface ContentTag {
   tagNo: number;

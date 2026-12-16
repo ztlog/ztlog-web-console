@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/contexts/AuthContext';
 import { authApi } from '@/lib/api/auth';
 import { AuthExpiredError } from '@/lib/api/client';
+import { notiApi } from '@/lib/api/noti';
+import { ApiResponse, Noti, NotiList } from '@/lib/api/types';
 import Link from 'next/link';
 import UserAvatar from '@/components/UserAvatar';
 
@@ -13,17 +15,22 @@ interface HeaderProps {
   sidebarOpen: boolean;
 }
 
-interface Notification {
-  id: string | number;
-  message: string;
-  href: string;
-  /** 표시용 시각 문자열 (예: "5분 전") */
-  time: string;
-  read: boolean;
-}
+/** 알림 목록을 다시 불러오는 간격 (실시간 연결 없이 폴링) */
+const NOTI_POLL_MS = 60_000;
 
-// 알림 API가 아직 없어 항상 빈 목록이다. API가 생기면 이 목록을 응답으로 채운다.
-const notifications: Notification[] = [];
+/** 서버 시각("yyyy-MM-dd HH:mm:ss")을 "5분 전" 같은 표시용 문자열로 바꾼다. */
+function formatNotiTime(inpDttm: string): string {
+  const time = new Date(inpDttm.replace(' ', 'T')).getTime();
+  if (Number.isNaN(time)) return inpDttm;
+  const diffMin = Math.floor((Date.now() - time) / 60_000);
+  if (diffMin < 1) return '방금 전';
+  if (diffMin < 60) return `${diffMin}분 전`;
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour}시간 전`;
+  const diffDay = Math.floor(diffHour / 24);
+  if (diffDay < 7) return `${diffDay}일 전`;
+  return inpDttm.slice(0, 10);
+}
 
 export default function Header({ onToggleSidebar, sidebarOpen }: HeaderProps) {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -31,7 +38,8 @@ export default function Header({ onToggleSidebar, sidebarOpen }: HeaderProps) {
   const [headerSearch, setHeaderSearch] = useState('');
   const router = useRouter();
   const { logout, user, userLoading } = useAuth();
-  const unreadCount = notifications.filter(n => !n.read).length;
+  const [notifications, setNotifications] = useState<Noti[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   const notificationsButtonRef = useRef<HTMLButtonElement>(null);
   const notificationsMenuRef = useRef<HTMLDivElement>(null);
@@ -61,6 +69,67 @@ export default function Header({ onToggleSidebar, sidebarOpen }: HeaderProps) {
   function closeMenus() {
     setShowNotifications(false);
     setShowProfileMenu(false);
+  }
+
+  function applyNotiList(res: ApiResponse<NotiList>) {
+    setNotifications(res.data?.list ?? []);
+    setUnreadCount(res.data?.unreadCount ?? 0);
+  }
+
+  // 알림은 부가 기능이라 실패해도 화면을 막지 않는다 (토큰 만료는 client에서 처리)
+  function handleNotiError(message: string, e: unknown) {
+    if (!(e instanceof AuthExpiredError)) console.error(message, e);
+  }
+
+  function loadNotifications() {
+    notiApi.getList()
+      .then(applyNotiList)
+      .catch(e => handleNotiError('알림 조회 실패', e));
+  }
+
+  // 로그인 사용자가 정해지면 불러오고, 탭이 보일 때만 주기적으로 다시 불러온다.
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    const load = () => {
+      notiApi.getList()
+        .then(res => {
+          if (!cancelled) applyNotiList(res);
+        })
+        .catch(e => handleNotiError('알림 조회 실패', e));
+    };
+    load();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, NOTI_POLL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [user]);
+
+  async function handleNotiClick(noti: Noti) {
+    closeMenus();
+    if (noti.readYn === 'Y') return;
+    setNotifications(prev => prev.map(n => (n.notiNo === noti.notiNo ? { ...n, readYn: 'Y' } : n)));
+    setUnreadCount(prev => Math.max(0, prev - 1));
+    try {
+      await notiApi.read(noti.notiNo);
+    } catch (e) {
+      handleNotiError('알림 읽음 처리 실패', e);
+      loadNotifications();
+    }
+  }
+
+  async function handleReadAll() {
+    setNotifications(prev => prev.map(n => ({ ...n, readYn: 'Y' })));
+    setUnreadCount(0);
+    try {
+      await notiApi.readAll();
+    } catch (e) {
+      handleNotiError('알림 전체 읽음 처리 실패', e);
+      loadNotifications();
+    }
   }
 
   // Escape로 열린 메뉴 닫기 + 트리거 버튼으로 포커스 복귀
@@ -144,6 +213,8 @@ export default function Header({ onToggleSidebar, sidebarOpen }: HeaderProps) {
             <button
               ref={notificationsButtonRef}
               onClick={() => {
+                // 패널을 열 때 최신 목록으로 갱신
+                if (!showNotifications) loadNotifications();
                 setShowNotifications(!showNotifications);
                 setShowProfileMenu(false);
               }}
@@ -180,23 +251,43 @@ export default function Header({ onToggleSidebar, sidebarOpen }: HeaderProps) {
                 tabIndex={-1}
                 className="absolute right-0 top-full mt-2 w-72 bg-card rounded-lg shadow-lg border border-border py-2 focus:outline-none"
               >
-                <div className="px-4 py-2 border-b border-border">
+                <div className="px-4 py-2 border-b border-border flex items-center justify-between">
                   <h4 className="text-sm font-semibold text-text">알림</h4>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleReadAll}
+                      className={`text-xs text-primary hover:underline ${focusRing}`}
+                    >
+                      모두 읽음
+                    </button>
+                  )}
                 </div>
                 {notifications.length > 0 ? (
-                  <ul className="py-1">
-                    {notifications.map(n => (
-                      <li key={n.id}>
-                        <Link
-                          href={n.href}
-                          onClick={closeMenus}
-                          className={`block px-4 py-2.5 hover:bg-bg transition-colors ${focusRing}`}
-                        >
-                          <p className={`text-sm ${n.read ? 'text-text-light' : 'text-text font-medium'}`}>{n.message}</p>
-                          <p className="text-xs text-text-light mt-0.5">{n.time}</p>
-                        </Link>
-                      </li>
-                    ))}
+                  <ul className="py-1 max-h-96 overflow-y-auto">
+                    {notifications.map(n => {
+                      const read = n.readYn === 'Y';
+                      const body = (
+                        <>
+                          <p className={`text-sm ${read ? 'text-text-light' : 'text-text font-medium'}`}>{n.message}</p>
+                          <p className="text-xs text-text-light mt-0.5">{formatNotiTime(n.inpDttm)}</p>
+                        </>
+                      );
+                      const itemClass = `block w-full text-left px-4 py-2.5 hover:bg-bg transition-colors ${focusRing}`;
+                      return (
+                        <li key={n.notiNo}>
+                          {n.link ? (
+                            <Link href={n.link} onClick={() => handleNotiClick(n)} className={itemClass}>
+                              {body}
+                            </Link>
+                          ) : (
+                            <button type="button" onClick={() => handleNotiClick(n)} className={itemClass}>
+                              {body}
+                            </button>
+                          )}
+                        </li>
+                      );
+                    })}
                   </ul>
                 ) : (
                   <p className="px-4 py-6 text-sm text-text-light text-center">새 알림이 없습니다</p>
