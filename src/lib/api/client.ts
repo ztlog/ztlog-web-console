@@ -42,6 +42,17 @@ export class AuthExpiredError extends Error {
   }
 }
 
+/** 서버가 오류 상태로 응답한 경우. 상태 코드로 분기해야 할 때 쓴다. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+    this.name = 'ApiError';
+  }
+}
+
 interface RequestOptions extends RequestInit {
   headers?: Record<string, string>;
 }
@@ -79,7 +90,7 @@ export async function apiClient<T = unknown>(endpoint: string, options: RequestO
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    throw new Error(errorData?.message || `API 오류 (${response.status})`);
+    throw new ApiError(response.status, errorData?.message || `API 오류 (${response.status})`);
   }
 
   return response.json();

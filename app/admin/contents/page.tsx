@@ -172,7 +172,7 @@ export default function PostsListPage() {
     <div>
       {confirmDelete !== null && (
         <ConfirmModal
-          message="정말 삭제하시겠습니까?"
+          message={'게시물을 휴지통으로 이동하시겠습니까?\n휴지통에서 복구하거나 완전 삭제할 수 있습니다.'}
           onConfirm={() => deletePost(confirmDelete)}
           onCancel={() => setConfirmDelete(null)}
         />
@@ -365,7 +365,6 @@ export default function PostsListPage() {
                     </td>
                     <td className="px-6 py-3.5">
                       {deleted ? (
-                        // 삭제된 글은 수정·재삭제 요청이 모두 404가 되므로 액션을 노출하지 않는다.
                         <span className="text-sm text-text-light" aria-label="삭제된 게시물은 수정할 수 없습니다">-</span>
                       ) : (
                       <div className="flex items-center gap-2">

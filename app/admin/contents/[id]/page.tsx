@@ -235,7 +235,7 @@ export default function PostEditPage() {
     );
   }
   if (!post) return null;
-  // 목록에서는 링크를 막지만 URL로 직접 들어올 수 있다. 삭제된 글은 저장 요청이 404가 되므로 수정을 막는다.
+  // 삭제된 글은 목록에 나오지 않지만 URL로 직접 들어올 수 있다. 저장 요청이 404가 되므로 수정을 막는다.
   const deleted = isDeletedContent(post);
 
   return (

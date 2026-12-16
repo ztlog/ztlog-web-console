@@ -31,7 +31,8 @@ const menuItems: MenuItem[] = [
     children: [
       { label: '목록', href: '/admin/contents' },
       { label: '새 글 작성', href: '/admin/contents/new' },
-      { label: '임시저장 글', href: '/admin/contents/drafts' }
+      { label: '임시저장 글', href: '/admin/contents/drafts' },
+      { label: '휴지통', href: '/admin/contents/trash' }
     ]
   },
   {

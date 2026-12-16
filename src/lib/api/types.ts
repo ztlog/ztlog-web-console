@@ -44,7 +44,7 @@ export interface Content {
   path?: string | null;
   name?: string | null;
   ext?: string | null;
-  /** 소프트 삭제 여부 — 목록·검색은 서버가 삭제된 글을 제외하지만 상세 조회는 삭제된 글도 내려준다 */
+  /** 소프트 삭제 여부 — 목록·검색은 삭제된 글을 제외하고, 휴지통 목록과 상세 조회는 'Y'로 내려준다 */
   deletedYn?: 'Y' | 'N';
   inpUser?: string;
   inpDttm?: string;
