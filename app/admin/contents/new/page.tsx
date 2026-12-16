@@ -108,14 +108,14 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
     dismissDraft();
   }
 
-  async function buildDraftRequest(no: number | null) {
+  function buildDraftRequest(no: number | null) {
     return {
       draftNo: no ?? undefined,
       title: title.trim(),
       subTitle: subTitle.trim(),
       body,
       cateNo: selectedCateNo,
-      tags: await toDraftTags(selectedTags),
+      tags: toDraftTags(selectedTags),
       // 초안 저장은 보낸 값으로 덮어쓰므로 썸네일이 없으면 null로 비운다.
       ...toThumbnailFields(thumbnail),
     };
@@ -130,7 +130,7 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
     setError('');
     setNotice('');
     try {
-      const savedNo = await saveContentDraft(await buildDraftRequest(draftNo));
+      const savedNo = await saveContentDraft(buildDraftRequest(draftNo));
       setDraftNo(savedNo);
       setNotice('임시저장했습니다. 임시저장 목록에서 이어서 작성할 수 있습니다.');
     } catch (e: unknown) {
@@ -156,7 +156,7 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
     try {
       if (draftNo !== null) {
         // 서버 초안이 있으면 현재 내용으로 갱신한 뒤 발행한다. 발행하면 백엔드가 초안을 지운다.
-        await saveContentDraft(await buildDraftRequest(draftNo));
+        await saveContentDraft(buildDraftRequest(draftNo));
         await draftsApi.publish(draftNo);
       } else {
         await contentsApi.create({

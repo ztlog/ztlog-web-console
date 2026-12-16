@@ -69,13 +69,11 @@ export default function PostEditPage() {
           if (linkedTags.length > 0) {
             setSelectedTags(linkedTags.map(t => t.tagNo));
           }
-          // 상세 응답에 cateNo가 없는 서버(백엔드 수정 반영 전)에서는 기존 카테고리를 채울 수 없어 다시 선택하도록 안내한다.
           if (postData.cateNo) setSelectedCateNo(postData.cateNo);
           else setCategoryUnknown(true);
           setThumbnail(thumbnailFrom(postData));
         }
 
-        // 초안 조회 실패(초안 테이블 미적용 서버 등)는 게시물 수정을 막지 않는다.
         const editDraft = await findEditDraft(ctntNo).catch(() => null);
         if (editDraft) {
           setDraftNo(editDraft.draftNo);
@@ -125,7 +123,7 @@ export default function PostEditPage() {
     return toThumbnailFields(thumbnail, thumbnailFrom(post) !== null);
   }
 
-  async function buildDraftRequest() {
+  function buildDraftRequest() {
     return {
       draftNo: draftNo ?? undefined,
       ctntNo,
@@ -133,7 +131,7 @@ export default function PostEditPage() {
       subTitle,
       body,
       cateNo: selectedCateNo,
-      tags: await toDraftTags(selectedTags),
+      tags: toDraftTags(selectedTags),
       ...thumbnailRequestFields(),
     };
   }
@@ -143,7 +141,7 @@ export default function PostEditPage() {
     setError('');
     setNotice('');
     try {
-      const savedNo = await saveContentDraft(await buildDraftRequest());
+      const savedNo = await saveContentDraft(buildDraftRequest());
       setDraftNo(savedNo);
       // 서버 초안을 현재 내용으로 덮어썼으므로 불러오기 안내는 더 필요 없다.
       setServerDraft(null);
@@ -204,7 +202,7 @@ export default function PostEditPage() {
     try {
       if (draftNo !== null) {
         // 수정 초안이 있으면 현재 내용으로 갱신한 뒤 발행한다. 발행하면 백엔드가 초안을 지워 오래된 초안이 남지 않는다.
-        await saveContentDraft(await buildDraftRequest());
+        await saveContentDraft(buildDraftRequest());
         await draftsApi.publish(draftNo);
       } else {
         await contentsApi.update({

@@ -207,5 +207,5 @@ export interface ContentDraftRequest extends Partial<ThumbnailFields> {
   subTitle: string;
   body: string;
   cateNo: number | null;
-  tags: { tagNo: number; tagName: string; sort: number }[];
+  tags: { tagNo: number; tagName?: string; sort: number }[];
 }
