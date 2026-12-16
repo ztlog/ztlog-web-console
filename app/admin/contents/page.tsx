@@ -10,6 +10,8 @@ import { tagsApi } from '@/lib/api/tags';
 import AlertMessage from '@/components/AlertMessage';
 import { Content, ContentSearchType, Tag, isDeletedContent, pageItems, pageTotalElements, pageTotalPages } from '@/lib/api/types';
 import DeletedBadge from '@/components/DeletedBadge';
+import { useCategoryList } from '@/lib/hooks/useCategoryList';
+import { flattenCategories } from '@/lib/utils/category';
 
 const SEARCH_TYPES: ContentSearchType[] = ['TITLE_CONTENT', 'TITLE', 'CONTENT', 'TAG'];
 
@@ -19,6 +21,19 @@ function parseSearchType(value: string | null): ContentSearchType {
 
 function parsePage(value: string | null): number {
   return value && /^[1-9]\d*$/.test(value) ? Number(value) : 1;
+}
+
+function parseNo(value: string | null): number | null {
+  return value && /^[1-9]\d*$/.test(value) ? Number(value) : null;
+}
+
+/** 목록 URL 조건. cate·tag는 번호로 거르는 필터라 검색어와 함께 쓸 수 있다. */
+interface ListQuery {
+  type: ContentSearchType;
+  q: string;
+  cateNo: number | null;
+  tagNo: number | null;
+  page?: number;
 }
 
 /** 목록 조회 결과. 어떤 조회 조건(key)의 결과인지 함께 저장해, 조건이 바뀌면 로딩 중으로 본다. */
@@ -33,12 +48,15 @@ interface ListResult {
 export default function PostsListPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  // 검색 조건은 URL(?type=&q=&page=)이 기준이다. 헤더 검색·태그 클릭·페이지 이동 모두 URL을 바꿔 다시 조회한다.
+  // 검색 조건은 URL(?type=&q=&cate=&tag=&page=)이 기준이다. 헤더 검색·필터·태그 클릭·페이지 이동 모두 URL을 바꿔 다시 조회한다.
   const appliedQuery = (searchParams.get('q') ?? '').trim();
   const appliedType = parseSearchType(searchParams.get('type'));
+  const appliedCateNo = parseNo(searchParams.get('cate'));
+  const appliedTagNo = parseNo(searchParams.get('tag'));
   const currentPage = parsePage(searchParams.get('page'));
   const [reloadKey, setReloadKey] = useState(0);
-  const requestKey = `${appliedType}|${appliedQuery}|${currentPage}|${reloadKey}`;
+  const requestKey = `${appliedType}|${appliedQuery}|${appliedCateNo}|${appliedTagNo}|${currentPage}|${reloadKey}`;
+  const applied: ListQuery = { type: appliedType, q: appliedQuery, cateNo: appliedCateNo, tagNo: appliedTagNo };
 
   // 입력 중인 검색어·검색 조건. URL이 바뀌면(헤더 검색, 뒤로 가기 등) 그 값으로 맞춘다.
   const [searchQuery, setSearchQuery] = useState(appliedQuery);
@@ -53,6 +71,8 @@ export default function PostsListPage() {
   const [result, setResult] = useState<ListResult | null>(null);
   const [allTags, setAllTags] = useState<Tag[]>([]);
   const [tagsError, setTagsError] = useState('');
+  const { categories, error: categoryError } = useCategoryList();
+  const flatCategories = flattenCategories(categories);
   const [deleteError, setDeleteError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
 
@@ -64,9 +84,10 @@ export default function PostsListPage() {
 
   useEffect(() => {
     let cancelled = false;
+    const filter = { cateNo: appliedCateNo, tagNo: appliedTagNo };
     const request = appliedQuery
-      ? contentsApi.search(appliedType, appliedQuery, currentPage)
-      : contentsApi.getList(currentPage);
+      ? contentsApi.search(appliedType, appliedQuery, currentPage, filter)
+      : contentsApi.getList(currentPage, filter);
     request
       .then(res => {
         if (cancelled) return;
@@ -84,7 +105,7 @@ export default function PostsListPage() {
         setResult({ key: requestKey, posts: [], totalCount: 0, totalPages: 1, error: e instanceof Error ? e.message : '오류가 발생했습니다.' });
       });
     return () => { cancelled = true; };
-  }, [appliedType, appliedQuery, currentPage, requestKey]);
+  }, [appliedType, appliedQuery, appliedCateNo, appliedTagNo, currentPage, requestKey]);
 
   // 태그 필터 드롭다운에 쓸 전체 태그 목록
   useEffect(() => {
@@ -95,13 +116,15 @@ export default function PostsListPage() {
     return () => { cancelled = true; };
   }, []);
 
-  function navigate(type: ContentSearchType, query: string, page = 1) {
+  function navigate({ type, q, cateNo, tagNo, page = 1 }: ListQuery) {
     const params = new URLSearchParams();
-    const q = query.trim();
-    if (q) {
+    const query = q.trim();
+    if (query) {
       params.set('type', type);
-      params.set('q', q);
+      params.set('q', query);
     }
+    if (cateNo) params.set('cate', String(cateNo));
+    if (tagNo) params.set('tag', String(tagNo));
     if (page > 1) params.set('page', String(page));
     const qs = params.toString();
     setDeleteError('');
@@ -110,25 +133,28 @@ export default function PostsListPage() {
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
-    navigate(searchType, searchQuery);
+    navigate({ ...applied, type: searchType, q: searchQuery });
   }
 
-  function handleSearchTypeChange(type: ContentSearchType) {
-    setSearchType(type);
-    // 태그 검색은 태그명이 정확히 일치해야 하므로 입력하던 검색어를 비우고 목록에서 고르게 한다.
-    if (type === 'TAG' || searchType === 'TAG') setSearchQuery('');
-  }
-
-  function handleTagSelect(tagName: string) {
-    setSearchQuery(tagName);
-    navigate('TAG', tagName);
+  /** 태그 칩 클릭. 이미 적용된 태그를 다시 누르면 필터를 해제한다. */
+  function toggleTagFilter(tagNo: number) {
+    navigate({ ...applied, tagNo: appliedTagNo === tagNo ? null : tagNo });
   }
 
   function resetSearch() {
     setSearchQuery('');
     setSearchType('TITLE_CONTENT');
-    navigate('TITLE_CONTENT', '');
+    navigate({ type: 'TITLE_CONTENT', q: '', cateNo: null, tagNo: null });
   }
+
+  const filtered = !!(appliedQuery || appliedCateNo || appliedTagNo);
+  const appliedCateName = flatCategories.find(c => c.cateNo === appliedCateNo)?.cateNm;
+  const appliedTagName = allTags.find(t => t.tagNo === appliedTagNo)?.tagName;
+  const filterLabel = [
+    appliedCateNo && `${appliedCateName ?? `#${appliedCateNo}`} 카테고리`,
+    appliedTagNo && `#${appliedTagName ?? appliedTagNo} 태그`,
+    appliedQuery && `'${appliedQuery}' 검색`,
+  ].filter(Boolean).join(' · ');
 
   async function deletePost(ctntNo: number) {
     setDeleteError('');
@@ -157,9 +183,7 @@ export default function PostsListPage() {
         <div>
           <h1 className="text-2xl font-bold text-text">게시물 관리</h1>
           <p className="mt-1 text-sm text-text-light">
-            {appliedQuery
-              ? `${appliedType === 'TAG' ? `#${appliedQuery} 태그` : `'${appliedQuery}' 검색 결과`} ${totalCount}개`
-              : `총 ${totalCount}개의 게시물`}
+            {filtered ? `${filterLabel} 결과 ${totalCount}개` : `총 ${totalCount}개의 게시물`}
           </p>
         </div>
         <Link
@@ -181,71 +205,46 @@ export default function PostsListPage() {
           <select
             id="post-search-type"
             value={searchType}
-            onChange={(e) => handleSearchTypeChange(e.target.value as ContentSearchType)}
+            onChange={(e) => setSearchType(e.target.value as ContentSearchType)}
             className="px-3 py-2 text-sm border rounded-lg outline-none border-border text-text bg-bg"
           >
             <option value="TITLE_CONTENT">제목+내용</option>
             <option value="TITLE">제목</option>
             <option value="CONTENT">내용</option>
-            <option value="TAG">태그</option>
+            <option value="TAG">태그명</option>
           </select>
-          {searchType === 'TAG' ? (
-            <>
-              <label htmlFor="post-search-tag" className="sr-only">태그 선택</label>
-              <select
-                id="post-search-tag"
-                value={allTags.some(t => t.tagName === searchQuery) ? searchQuery : ''}
-                onChange={(e) => (e.target.value ? handleTagSelect(e.target.value) : resetSearch())}
-                className="flex-1 min-w-0 px-3 py-2 text-sm border rounded-lg outline-none border-border text-text bg-bg"
-              >
-                <option value="">{tagsError ? '태그 목록을 불러오지 못했습니다' : '태그를 선택하세요'}</option>
-                {/* URL로 들어온 태그가 목록에 없더라도(삭제된 태그 등) 현재 조건을 보여준다. */}
-                {searchQuery && !allTags.some(t => t.tagName === searchQuery) && (
-                  <option value={searchQuery}>{searchQuery}</option>
-                )}
-                {allTags.map(tag => (
-                  <option key={tag.tagNo} value={tag.tagName}>
-                    {tag.tagName}{tag.tagCount !== undefined ? ` (${tag.tagCount})` : ''}
-                  </option>
-                ))}
-              </select>
-            </>
-          ) : (
-            <div className="flex items-center flex-1 px-3 py-2 border rounded-lg bg-bg border-border">
-              <label htmlFor="post-search-query" className="sr-only">검색어</label>
-              <svg
-                className="flex-shrink-0 w-4 h-4 mr-2 text-text-light"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="2"
-                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                />
-              </svg>
-              <input
-                id="post-search-query"
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="검색어를 입력하세요..."
-                className="w-full text-sm bg-transparent border-none outline-none text-text"
-              />
-            </div>
-          )}
-          {searchType !== 'TAG' && (
-            <button
-              type="submit"
-              className="px-4 py-2 text-sm font-medium text-white transition-colors rounded-lg bg-primary hover:bg-primary-hover"
+          <div className="flex items-center flex-1 min-w-0 px-3 py-2 border rounded-lg bg-bg border-border">
+            <label htmlFor="post-search-query" className="sr-only">검색어</label>
+            <svg
+              className="flex-shrink-0 w-4 h-4 mr-2 text-text-light"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
             >
-              검색
-            </button>
-          )}
-          {(searchQuery || appliedQuery) && (
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth="2"
+                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+              />
+            </svg>
+            <input
+              id="post-search-query"
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={searchType === 'TAG' ? '태그명 일부를 입력하세요...' : '검색어를 입력하세요...'}
+              className="w-full text-sm bg-transparent border-none outline-none text-text"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-4 py-2 text-sm font-medium text-white transition-colors rounded-lg bg-primary hover:bg-primary-hover"
+          >
+            검색
+          </button>
+          {(searchQuery || filtered) && (
             <button
               type="button"
               onClick={resetSearch}
@@ -255,6 +254,39 @@ export default function PostsListPage() {
             </button>
           )}
         </form>
+        <div className="flex flex-wrap gap-2 px-4 pb-4">
+          <label htmlFor="post-filter-cate" className="sr-only">카테고리 필터</label>
+          <select
+            id="post-filter-cate"
+            value={appliedCateNo ?? ''}
+            onChange={(e) => navigate({ ...applied, cateNo: parseNo(e.target.value) })}
+            className="px-3 py-2 text-sm border rounded-lg outline-none border-border text-text bg-bg"
+          >
+            <option value="">{categoryError ? '카테고리를 불러오지 못했습니다' : '전체 카테고리'}</option>
+            {appliedCateNo && !appliedCateName && <option value={appliedCateNo}>#{appliedCateNo}</option>}
+            {flatCategories.map(cat => (
+              <option key={cat.cateNo} value={cat.cateNo}>
+                {'\u00a0\u00a0'.repeat(cat._depth)}{cat.cateNm}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="post-filter-tag" className="sr-only">태그 필터</label>
+          <select
+            id="post-filter-tag"
+            value={appliedTagNo ?? ''}
+            onChange={(e) => navigate({ ...applied, tagNo: parseNo(e.target.value) })}
+            className="px-3 py-2 text-sm border rounded-lg outline-none border-border text-text bg-bg"
+          >
+            <option value="">{tagsError ? '태그 목록을 불러오지 못했습니다' : '전체 태그'}</option>
+            {/* URL로 들어온 태그가 목록에 없더라도(삭제된 태그 등) 현재 조건을 보여준다. */}
+            {appliedTagNo && !appliedTagName && <option value={appliedTagNo}>#{appliedTagNo}</option>}
+            {allTags.map(tag => (
+              <option key={tag.tagNo} value={tag.tagNo}>
+                {tag.tagName}{tag.tagCount !== undefined ? ` (${tag.tagCount})` : ''}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {error && <AlertMessage message={error} />}
@@ -303,14 +335,14 @@ export default function PostsListPage() {
                       {(post.tags?.length ?? 0) > 0 && (
                         <ul className="flex flex-wrap gap-1 mt-1.5" aria-label={`${post.title} 태그`}>
                           {post.tags!.map(tag => {
-                            const active = appliedType === 'TAG' && appliedQuery === tag.tagName;
+                            const active = appliedTagNo === tag.tagNo;
                             return (
                               <li key={tag.tagNo}>
                                 <button
                                   type="button"
-                                  onClick={() => handleTagSelect(tag.tagName)}
+                                  onClick={() => toggleTagFilter(tag.tagNo)}
                                   aria-pressed={active}
-                                  title={`'${tag.tagName}' 태그로 필터`}
+                                  title={active ? '태그 필터 해제' : `'${tag.tagName}' 태그로 필터`}
                                   className={`px-2 py-0.5 rounded-full text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1
                                     ${active ? 'bg-primary text-white' : 'bg-primary/10 text-primary hover:bg-primary/20'}`}
                                 >
@@ -384,7 +416,7 @@ export default function PostsListPage() {
           )}
 
           <div className="px-6 py-4 border-t border-border">
-            <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={(page) => navigate(appliedType, appliedQuery, page)} />
+            <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={(page) => navigate({ ...applied, page })} />
           </div>
         </div>
       )}

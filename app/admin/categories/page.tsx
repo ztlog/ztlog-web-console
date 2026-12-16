@@ -618,7 +618,7 @@ export default function CategoriesPage() {
     <div>
       {confirmDelete !== null && (
         <ConfirmModal
-          message={'정말 삭제하시겠습니까?\n하위 카테고리도 함께 삭제될 수 있습니다.'}
+          message="정말 삭제하시겠습니까?"
           onConfirm={() => handleDelete(confirmDelete)}
           onCancel={() => setConfirmDelete(null)}
         />
