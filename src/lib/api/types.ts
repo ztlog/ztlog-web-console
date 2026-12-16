@@ -27,6 +27,18 @@ export interface PendingUser {
   inpDttm?: string;
 }
 
+/** 사용자 권한 (백엔드 UserRole) */
+export type UserGrant = 'ADMIN' | 'USER';
+
+/** 승인된(ACTIVE) 사용자 (GET /v1/user/list) */
+export interface ActiveUser {
+  userNo: number;
+  userId: string;
+  username: string;
+  grant: string;
+  inpDttm?: string;
+}
+
 /** 게시물에 붙은 태그 */
 export interface ContentTag {
   tagNo: number;
