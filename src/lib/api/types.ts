@@ -100,7 +100,7 @@ export interface Thumbnail {
   ext: string;
 }
 
-/** 썸네일 요청 필드. 등록·수정에서 null은 기존 값 유지, 빈 문자열은 삭제를 뜻한다. */
+/** 썸네일 요청 필드. 서버는 보낸 값을 최종 상태로 저장하며, null이면 썸네일 없음이다. */
 export interface ThumbnailFields {
   path: string | null;
   name: string | null;
@@ -113,17 +113,14 @@ export function thumbnailFrom(src: { path?: string | null; name?: string | null;
   return { path: src.path, name: src.name ?? '', ext: src.ext ?? '' };
 }
 
-/**
- * 요청에 넣을 썸네일 필드를 만든다.
- * 서버는 null이면 기존 썸네일을 유지하므로, 기존 썸네일을 지울 때(clearIfNone)는 빈 문자열을 보낸다.
- */
-export function toThumbnailFields(thumbnail: Thumbnail | null, clearIfNone = false): ThumbnailFields {
+/** 요청에 넣을 썸네일 필드를 만든다. 썸네일이 없으면 null을 보내 서버에서도 비운다. */
+export function toThumbnailFields(thumbnail: Thumbnail | null): ThumbnailFields {
   if (thumbnail) return { path: thumbnail.path, name: thumbnail.name, ext: thumbnail.ext };
-  return clearIfNone ? { path: '', name: '', ext: '' } : { path: null, name: null, ext: null };
+  return { path: null, name: null, ext: null };
 }
 
 /** 게시물 등록·수정 요청 (POST·PUT /v1/contents) */
-export interface ContentRequest extends Partial<ThumbnailFields> {
+export interface ContentRequest extends ThumbnailFields {
   ctntNo?: number;
   title: string;
   subTitle: string;

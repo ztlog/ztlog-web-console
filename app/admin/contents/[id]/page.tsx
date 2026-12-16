@@ -118,11 +118,6 @@ export default function PostEditPage() {
     }
   }
 
-  // 서버는 썸네일 필드가 null이면 기존 값을 유지하므로, 원래 있던 썸네일을 지웠을 때만 빈 값을 보내 삭제한다.
-  function thumbnailRequestFields() {
-    return toThumbnailFields(thumbnail, thumbnailFrom(post) !== null);
-  }
-
   function buildDraftRequest() {
     return {
       draftNo: draftNo ?? undefined,
@@ -132,7 +127,7 @@ export default function PostEditPage() {
       body,
       cateNo: selectedCateNo,
       tags: toDraftTags(selectedTags),
-      ...thumbnailRequestFields(),
+      ...toThumbnailFields(thumbnail),
     };
   }
 
@@ -212,7 +207,7 @@ export default function PostEditPage() {
           body,
           cateNo: selectedCateNo,
           tags: selectedTags.map(tagNo => ({ tagNo })),
-          ...thumbnailRequestFields(),
+          ...toThumbnailFields(thumbnail),
         });
       }
       clearDraft();
