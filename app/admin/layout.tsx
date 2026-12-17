@@ -8,17 +8,14 @@ import Header from '@/components/Header';
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [checked, setChecked] = useState(false);
   const { isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
 
+  // 인증을 확인한 뒤에만 관리 화면을 그린다. 미인증이면 로그인 화면으로 보낸다.
+  const checked = !isLoading && isAuthenticated;
+
   useEffect(() => {
-    if (isLoading) return;
-    if (!isAuthenticated) {
-      router.push('/login');
-    } else {
-      setChecked(true);
-    }
+    if (!isLoading && !isAuthenticated) router.push('/login');
   }, [isAuthenticated, isLoading, router]);
 
   if (!checked) {

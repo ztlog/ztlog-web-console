@@ -5,7 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { contentsApi } from '@/lib/api/contents';
 import { draftsApi, findEditDraft, parseDraftTime, saveContentDraft, toDraftTags } from '@/lib/api/drafts';
-import { Content, ContentDraft, isDeletedContent } from '@/lib/api/types';
+import { Content, ContentDraft, Thumbnail, isDeletedContent, thumbnailFrom, toThumbnailFields } from '@/lib/api/types';
 import TipTapEditor from '@/components/TipTapEditor';
 import { flattenCategories } from '@/lib/utils/category';
 import { markdownToPlainText } from '@/lib/utils/text';
@@ -36,6 +36,7 @@ export default function PostEditPage() {
   const [error, setError] = useState('');
   const [selectedCateNo, setSelectedCateNo] = useState<number | null>(null);
   const [categoryUnknown, setCategoryUnknown] = useState(false);
+  const [thumbnail, setThumbnail] = useState<Thumbnail | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   // 이 게시물의 서버 수정 초안 — 백엔드가 게시물당 하나만 허용하므로 임시저장은 항상 이 초안을 덮어쓴다.
@@ -60,20 +61,19 @@ export default function PostEditPage() {
           const postData = contentRes.data;
           setPost(postData);
           setTitle(postData.title || '');
-          const bodyContent = postData.body || postData.content || '';
+          const bodyContent = postData.body || '';
           setBody(bodyContent);
           const subTitleValue = postData.subTitle || markdownToPlainText(bodyContent);
           setSubTitle(subTitleValue);
-          const linkedTags = postData.tags || postData.tagList || [];
+          const linkedTags = postData.tags || [];
           if (linkedTags.length > 0) {
             setSelectedTags(linkedTags.map(t => t.tagNo));
           }
-          // 상세 응답에 cateNo가 없는 서버(백엔드 수정 반영 전)에서는 기존 카테고리를 채울 수 없어 다시 선택하도록 안내한다.
           if (postData.cateNo) setSelectedCateNo(postData.cateNo);
           else setCategoryUnknown(true);
+          setThumbnail(thumbnailFrom(postData));
         }
 
-        // 초안 조회 실패(초안 테이블 미적용 서버 등)는 게시물 수정을 막지 않는다.
         const editDraft = await findEditDraft(ctntNo).catch(() => null);
         if (editDraft) {
           setDraftNo(editDraft.draftNo);
@@ -101,6 +101,7 @@ export default function PostEditPage() {
       setCategoryUnknown(false);
     }
     setSelectedTags((draft.tags ?? []).flatMap(t => (t.tagNo ? [t.tagNo] : [])));
+    setThumbnail(thumbnailFrom(draft));
     setServerDraft(null);
   }
 
@@ -117,7 +118,7 @@ export default function PostEditPage() {
     }
   }
 
-  async function buildDraftRequest() {
+  function buildDraftRequest() {
     return {
       draftNo: draftNo ?? undefined,
       ctntNo,
@@ -125,7 +126,8 @@ export default function PostEditPage() {
       subTitle,
       body,
       cateNo: selectedCateNo,
-      tags: await toDraftTags(selectedTags),
+      tags: toDraftTags(selectedTags),
+      ...toThumbnailFields(thumbnail),
     };
   }
 
@@ -134,7 +136,7 @@ export default function PostEditPage() {
     setError('');
     setNotice('');
     try {
-      const savedNo = await saveContentDraft(await buildDraftRequest());
+      const savedNo = await saveContentDraft(buildDraftRequest());
       setDraftNo(savedNo);
       // 서버 초안을 현재 내용으로 덮어썼으므로 불러오기 안내는 더 필요 없다.
       setServerDraft(null);
@@ -155,8 +157,8 @@ export default function PostEditPage() {
   // (그렇지 않으면 서버에서 막 불러온 내용이 곧바로 로컬 임시저장 내용을 덮어써 복구할 수 없게 됨)
   useEffect(() => {
     if (loading || pendingDraft) return;
-    saveDraft({ title, subTitle, body, cateNo: selectedCateNo, tagNos: selectedTags });
-  }, [loading, pendingDraft, title, subTitle, body, selectedCateNo, selectedTags, saveDraft]);
+    saveDraft({ title, subTitle, body, cateNo: selectedCateNo, tagNos: selectedTags, thumbnail });
+  }, [loading, pendingDraft, title, subTitle, body, selectedCateNo, selectedTags, thumbnail, saveDraft]);
 
   useEffect(() => {
     function handleBeforeUnload(e: BeforeUnloadEvent) {
@@ -175,6 +177,8 @@ export default function PostEditPage() {
     setBody(pendingDraft.body);
     setSelectedCateNo(pendingDraft.cateNo);
     setSelectedTags(pendingDraft.tagNos);
+    // 썸네일 필드가 생기기 전에 저장된 임시저장이면 현재 썸네일을 그대로 둔다.
+    if (pendingDraft.thumbnail !== undefined) setThumbnail(pendingDraft.thumbnail);
     dismissDraft();
   }
 
@@ -193,7 +197,7 @@ export default function PostEditPage() {
     try {
       if (draftNo !== null) {
         // 수정 초안이 있으면 현재 내용으로 갱신한 뒤 발행한다. 발행하면 백엔드가 초안을 지워 오래된 초안이 남지 않는다.
-        await saveContentDraft(await buildDraftRequest());
+        await saveContentDraft(buildDraftRequest());
         await draftsApi.publish(draftNo);
       } else {
         await contentsApi.update({
@@ -203,6 +207,7 @@ export default function PostEditPage() {
           body,
           cateNo: selectedCateNo,
           tags: selectedTags.map(tagNo => ({ tagNo })),
+          ...toThumbnailFields(thumbnail),
         });
       }
       clearDraft();
@@ -223,11 +228,11 @@ export default function PostEditPage() {
     );
   }
   if (!post) return null;
-  // 목록에서는 링크를 막지만 URL로 직접 들어올 수 있다. 삭제된 글은 저장 요청이 404가 되므로 수정을 막는다.
+  // 삭제된 글은 목록에 나오지 않지만 URL로 직접 들어올 수 있다. 저장 요청이 404가 되므로 수정을 막는다.
   const deleted = isDeletedContent(post);
 
   return (
-    <div>
+    <div className="-m-6 p-6 min-h-[calc(100vh-4rem)] bg-card">
       {confirmDiscard && (
         <ConfirmModal
           message="임시저장한 수정 초안을 삭제하시겠습니까?"
@@ -236,7 +241,7 @@ export default function PostEditPage() {
         />
       )}
       {/* 상단 앱바 */}
-      <div className="sticky top-16 z-20 -mx-6 mb-4 flex items-center justify-between gap-4 border-b border-border bg-bg/95 px-6 py-3 backdrop-blur">
+      <div className="sticky top-16 z-20 -mx-6 mb-4 flex items-center justify-between gap-4 border-b border-border bg-card/95 px-6 py-3 backdrop-blur">
         <Link
           href="/admin/contents"
           className="flex items-center gap-1 text-sm text-text-light hover:text-text transition-colors"
@@ -307,7 +312,7 @@ export default function PostEditPage() {
             placeholder="제목을 입력하세요"
             maxLength={100}
             disabled={saving}
-            className="w-full py-2 bg-transparent text-3xl md:text-4xl font-bold text-text placeholder:text-text-light/60 focus:outline-none disabled:opacity-50"
+            className="w-full py-2 bg-transparent text-3xl md:text-4xl leading-normal md:leading-normal font-bold text-text placeholder:text-text-light/60 focus:outline-none disabled:opacity-50"
           />
 
           <TipTapEditor value={body} onChange={handleBodyChange} disabled={saving} />
@@ -335,6 +340,9 @@ export default function PostEditPage() {
         onCateNoChange={setSelectedCateNo}
         selectedTags={selectedTags}
         onTagsChange={setSelectedTags}
+        thumbnail={thumbnail}
+        onThumbnailChange={setThumbnail}
+        ctntNo={ctntNo}
         onSubmit={submitPost}
         submitLabel="수정 완료"
         saving={saving}

@@ -42,15 +42,27 @@ export class AuthExpiredError extends Error {
   }
 }
 
+/** 서버가 오류 상태로 응답한 경우. 상태 코드로 분기해야 할 때 쓴다. */
+export class ApiError extends Error {
+  readonly status: number;
+
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+    this.name = 'ApiError';
+  }
+}
+
 interface RequestOptions extends RequestInit {
   headers?: Record<string, string>;
 }
 
-export async function apiClient<T = any>(endpoint: string, options: RequestOptions = {}): Promise<T> {
+export async function apiClient<T = unknown>(endpoint: string, options: RequestOptions = {}): Promise<T> {
   const token = getAccessToken();
   const refreshToken = getRefreshToken();
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json;charset=UTF-8',
+    // FormData는 브라우저가 boundary를 포함한 multipart Content-Type을 직접 붙여야 하므로 지정하지 않는다.
+    ...(options.body instanceof FormData ? {} : { 'Content-Type': 'application/json;charset=UTF-8' }),
     ...options.headers
   };
 
@@ -78,14 +90,14 @@ export async function apiClient<T = any>(endpoint: string, options: RequestOptio
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => null);
-    throw new Error(errorData?.message || `API 오류 (${response.status})`);
+    throw new ApiError(response.status, errorData?.message || `API 오류 (${response.status})`);
   }
 
   return response.json();
 }
 
 export const api = {
-  get: <T = any>(endpoint: string, params?: Record<string, any>): Promise<T> => {
+  get: <T = unknown>(endpoint: string, params?: Record<string, string | number | boolean>): Promise<T> => {
     const url = params
       ? `${endpoint}?${new URLSearchParams(
           Object.fromEntries(Object.entries(params).map(([k, v]) => [k, String(v)]))
@@ -93,12 +105,15 @@ export const api = {
       : endpoint;
     return apiClient<T>(url);
   },
-  post: <T = any>(endpoint: string, data: unknown): Promise<T> =>
+  post: <T = unknown>(endpoint: string, data: unknown): Promise<T> =>
     apiClient<T>(endpoint, { method: 'POST', body: JSON.stringify(data) }),
-  put: <T = any>(endpoint: string, data: unknown): Promise<T> =>
+  put: <T = unknown>(endpoint: string, data: unknown): Promise<T> =>
     apiClient<T>(endpoint, { method: 'PUT', body: JSON.stringify(data) }),
-  patch: <T = any>(endpoint: string, data: unknown): Promise<T> =>
+  patch: <T = unknown>(endpoint: string, data: unknown): Promise<T> =>
     apiClient<T>(endpoint, { method: 'PATCH', body: JSON.stringify(data) }),
-  delete: <T = any>(endpoint: string): Promise<T> =>
-    apiClient<T>(endpoint, { method: 'DELETE' })
+  delete: <T = unknown>(endpoint: string): Promise<T> =>
+    apiClient<T>(endpoint, { method: 'DELETE' }),
+  /** multipart/form-data 업로드 */
+  upload: <T = unknown>(endpoint: string, formData: FormData): Promise<T> =>
+    apiClient<T>(endpoint, { method: 'POST', body: formData })
 };

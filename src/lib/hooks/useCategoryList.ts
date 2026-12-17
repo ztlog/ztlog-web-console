@@ -11,9 +11,7 @@ export function useCategoryList() {
   useEffect(() => {
     categoriesApi.getList()
       .then(res => {
-        const data = (res as any)?.data;
-        const list = data?.list ?? data?.content ?? data ?? [];
-        setCategories(Array.isArray(list) ? list : []);
+        setCategories(Array.isArray(res.data) ? res.data : []);
       })
       .catch(e => {
         setError(e instanceof Error ? e.message : '카테고리 로딩 실패');

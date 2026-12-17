@@ -480,9 +480,8 @@ export default function CategoriesPage() {
     setError('');
     try {
       const res = await categoriesApi.getList();
-      const data = res.data as any;
-      const list: Category[] =
-        data?.list || data?.content || data?.categories || (Array.isArray(data) ? data : []);
+      // 목록 응답은 상위 분류 배열이다.
+      const list: Category[] = Array.isArray(res.data) ? res.data : [];
       setTree(list);
       setAllFlat(flattenTree(list));
     } catch (e: unknown) {
@@ -492,7 +491,24 @@ export default function CategoriesPage() {
     }
   }
 
-  useEffect(() => { loadCategories(); }, []);
+  // 첫 로딩은 effect 안에서 바로 setState하지 않도록 응답을 받은 뒤에만 state를 바꾼다. 이후 갱신은 loadCategories를 쓴다.
+  useEffect(() => {
+    let cancelled = false;
+    categoriesApi.getList()
+      .then(res => {
+        if (cancelled) return;
+        const list: Category[] = Array.isArray(res.data) ? res.data : [];
+        setTree(list);
+        setAllFlat(flattenTree(list));
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, []);
 
   // ── Add ──
   function computeNextDispOrd(parentCateNo: number | null, currentTree: Category[]): number {
@@ -602,7 +618,7 @@ export default function CategoriesPage() {
     <div>
       {confirmDelete !== null && (
         <ConfirmModal
-          message={'정말 삭제하시겠습니까?\n하위 카테고리도 함께 삭제될 수 있습니다.'}
+          message="정말 삭제하시겠습니까?"
           onConfirm={() => handleDelete(confirmDelete)}
           onCancel={() => setConfirmDelete(null)}
         />

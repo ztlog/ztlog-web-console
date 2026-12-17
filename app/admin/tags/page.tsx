@@ -20,11 +20,7 @@ export default function TagsPage() {
     setLoading(true);
     setError('');
     try {
-      const res = await tagsApi.getList(1);
-      if (res.data) {
-        const data = res.data as any;
-        setTagList(data.list || data.content || []);
-      }
+      setTagList(await tagsApi.getAll());
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
     } finally {
@@ -32,8 +28,20 @@ export default function TagsPage() {
     }
   }
 
+  // 첫 로딩은 effect 안에서 바로 setState하지 않도록 응답을 받은 뒤에만 state를 바꾼다. 이후 갱신은 loadTags를 쓴다.
   useEffect(() => {
-    loadTags();
+    let cancelled = false;
+    tagsApi.getAll()
+      .then(list => {
+        if (!cancelled) setTagList(list);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => { cancelled = true; };
   }, []);
 
   async function addTag(e: FormEvent) {
@@ -195,11 +203,11 @@ export default function TagsPage() {
                     </td>
                     <td className="px-6 py-3.5">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
-                        {(tag as any).tagCount ?? 0}
+                        {tag.tagCount ?? 0}
                       </span>
                     </td>
                     <td className="px-6 py-3.5 text-sm text-text-light">
-                      {(tag as any).inpDttm ? new Date((tag as any).inpDttm).toLocaleDateString('ko-KR') : '-'}
+                      {tag.inpDttm ? new Date(tag.inpDttm).toLocaleDateString('ko-KR') : '-'}
                     </td>
                     <td className="px-6 py-3.5">
                       {editingId === tag.tagNo ? (

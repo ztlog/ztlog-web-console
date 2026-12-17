@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/lib/contexts/AuthContext';
 import { authApi } from '@/lib/api/auth';
 import { AuthExpiredError } from '@/lib/api/client';
-import { PendingUser } from '@/lib/api/types';
+import { ActiveUser, PendingUser, UserGrant } from '@/lib/api/types';
+import ConfirmModal from '@/components/ConfirmModal';
 
 const inputClass =
   'w-full px-4 py-2.5 border border-border rounded-lg text-sm text-text bg-white focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary disabled:opacity-50';
@@ -16,7 +17,9 @@ function formatDate(value?: string): string {
 }
 
 export default function SettingsPage() {
-  const { logout } = useAuth();
+  const { logout, user, userLoading } = useAuth();
+  // 가입 승인 API는 ADMIN 전용이라 USER 계정에는 섹션을 보여주지 않는다. 사용자 관리는 모든 계정이 쓸 수 있다.
+  const isAdmin = user?.grant === 'ADMIN';
 
   // 비밀번호 변경 state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -31,8 +34,19 @@ export default function SettingsPage() {
   const [pendingLoading, setPendingLoading] = useState(true);
   const [pendingReloadKey, setPendingReloadKey] = useState(0);
   const [approvingUserNo, setApprovingUserNo] = useState<number | null>(null);
+  const [rejectingUserNo, setRejectingUserNo] = useState<number | null>(null);
+  const [confirmReject, setConfirmReject] = useState<PendingUser | null>(null);
   const [approveError, setApproveError] = useState('');
   const [approveSuccess, setApproveSuccess] = useState('');
+
+  // 사용자 관리 state
+  const [activeUsers, setActiveUsers] = useState<ActiveUser[]>([]);
+  const [activeLoading, setActiveLoading] = useState(true);
+  const [activeReloadKey, setActiveReloadKey] = useState(0);
+  const [changingUserNo, setChangingUserNo] = useState<number | null>(null);
+  const [confirmGrant, setConfirmGrant] = useState<{ target: ActiveUser; grant: UserGrant } | null>(null);
+  const [grantError, setGrantError] = useState('');
+  const [grantSuccess, setGrantSuccess] = useState('');
 
   // Withdraw state
   const [showWithdrawConfirm, setShowWithdrawConfirm] = useState(false);
@@ -90,6 +104,7 @@ export default function SettingsPage() {
   }
 
   useEffect(() => {
+    if (!isAdmin) return;
     let cancelled = false;
     authApi.getPendingUsers()
       .then(res => {
@@ -102,7 +117,32 @@ export default function SettingsPage() {
         if (!cancelled) setPendingLoading(false);
       });
     return () => { cancelled = true; };
-  }, [pendingReloadKey]);
+  }, [isAdmin, pendingReloadKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    authApi.getActiveUsers()
+      .then(res => {
+        if (!cancelled) setActiveUsers(Array.isArray(res.data) ? res.data : []);
+      })
+      .catch((e: unknown) => {
+        if (!cancelled) setGrantError(e instanceof Error ? e.message : '사용자 목록을 불러오지 못했습니다.');
+      })
+      .finally(() => {
+        if (!cancelled) setActiveLoading(false);
+      });
+    return () => { cancelled = true; };
+  }, [activeReloadKey]);
+
+  function reloadPendingUsers() {
+    setPendingLoading(true);
+    setPendingReloadKey(k => k + 1);
+  }
+
+  function reloadActiveUsers() {
+    setActiveLoading(true);
+    setActiveReloadKey(k => k + 1);
+  }
 
   async function handleApprove(user: PendingUser) {
     setApproveError('');
@@ -111,8 +151,9 @@ export default function SettingsPage() {
     try {
       await authApi.approve(user.userNo);
       setApproveSuccess(`${user.username}(${user.userId}) 님의 가입을 승인했습니다.`);
-      setPendingLoading(true);
-      setPendingReloadKey(k => k + 1);
+      reloadPendingUsers();
+      // 승인한 계정이 사용자 관리 목록에 나타나도록 함께 다시 불러온다.
+      reloadActiveUsers();
     } catch (e) {
       if (e instanceof AuthExpiredError) {
         logout();
@@ -121,6 +162,46 @@ export default function SettingsPage() {
       }
     } finally {
       setApprovingUserNo(null);
+    }
+  }
+
+  async function handleReject(user: PendingUser) {
+    setConfirmReject(null);
+    setApproveError('');
+    setApproveSuccess('');
+    setRejectingUserNo(user.userNo);
+    try {
+      await authApi.reject(user.userNo);
+      setApproveSuccess(`${user.username}(${user.userId}) 님의 가입을 거절했습니다.`);
+      reloadPendingUsers();
+    } catch (e) {
+      if (e instanceof AuthExpiredError) {
+        logout();
+      } else {
+        setApproveError(e instanceof Error ? e.message : '가입 거절에 실패했습니다.');
+      }
+    } finally {
+      setRejectingUserNo(null);
+    }
+  }
+
+  async function handleChangeGrant(target: ActiveUser, grant: UserGrant) {
+    setConfirmGrant(null);
+    setGrantError('');
+    setGrantSuccess('');
+    setChangingUserNo(target.userNo);
+    try {
+      await authApi.changeGrant(target.userNo, grant);
+      setGrantSuccess(`${target.username}(${target.userId}) 님의 권한을 ${grant}로 변경했습니다.`);
+      reloadActiveUsers();
+    } catch (e) {
+      if (e instanceof AuthExpiredError) {
+        logout();
+      } else {
+        setGrantError(e instanceof Error ? e.message : '권한 변경에 실패했습니다.');
+      }
+    } finally {
+      setChangingUserNo(null);
     }
   }
 
@@ -142,6 +223,21 @@ export default function SettingsPage() {
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
+      {confirmReject && (
+        <ConfirmModal
+          message={`${confirmReject.username}(${confirmReject.userId}) 님의 가입을 거절하시겠습니까?\n가입 신청이 삭제됩니다.`}
+          onConfirm={() => handleReject(confirmReject)}
+          onCancel={() => setConfirmReject(null)}
+        />
+      )}
+      {confirmGrant && (
+        <ConfirmModal
+          message={`${confirmGrant.target.username}(${confirmGrant.target.userId}) 님의 권한을 ${confirmGrant.grant}로 변경하시겠습니까?`}
+          onConfirm={() => handleChangeGrant(confirmGrant.target, confirmGrant.grant)}
+          onCancel={() => setConfirmGrant(null)}
+        />
+      )}
+
       {/* Page header */}
       <div>
         <h1 className="text-2xl font-bold text-text">설정</h1>
@@ -227,6 +323,7 @@ export default function SettingsPage() {
       </div>
 
       {/* 가입 승인 */}
+      {isAdmin && (
       <div className="bg-card rounded-lg shadow-sm border border-border p-6">
         <h3 className="text-base font-semibold text-text mb-1">가입 승인</h3>
         <p className="text-text-light text-sm mb-5">가입 신청한 계정은 승인 전까지 로그인할 수 없습니다.</p>
@@ -254,27 +351,90 @@ export default function SettingsPage() {
                   </p>
                   <p className="text-xs text-text-light mt-0.5">신청일 {formatDate(user.inpDttm)}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleApprove(user)}
-                  disabled={approvingUserNo !== null}
-                  aria-label={`${user.username}(${user.userId}) 가입 승인`}
-                  className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {approvingUserNo === user.userNo ? '승인 중...' : '승인'}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReject(user)}
+                    disabled={approvingUserNo !== null || rejectingUserNo !== null}
+                    aria-label={`${user.username}(${user.userId}) 가입 거절`}
+                    className="px-4 py-2 border border-border text-text-light rounded-lg text-sm font-medium hover:text-danger hover:border-danger transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {rejectingUserNo === user.userNo ? '거절 중...' : '거절'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleApprove(user)}
+                    disabled={approvingUserNo !== null || rejectingUserNo !== null}
+                    aria-label={`${user.username}(${user.userId}) 가입 승인`}
+                    className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-medium hover:bg-primary-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {approvingUserNo === user.userNo ? '승인 중...' : '승인'}
+                  </button>
+                </div>
               </li>
             ))}
+          </ul>
+        )}
+      </div>
+      )}
+
+      {/* 사용자 관리 */}
+      <div className="bg-card rounded-lg shadow-sm border border-border p-6">
+        <h3 className="text-base font-semibold text-text mb-1">사용자 관리</h3>
+        <p className="text-text-light text-sm mb-5">승인된 계정의 권한을 관리합니다.</p>
+        {grantError && (
+          <div role="alert" className="mb-4 px-4 py-3 bg-danger/10 border border-danger/20 rounded-lg text-sm text-danger">
+            {grantError}
+          </div>
+        )}
+        {grantSuccess && (
+          <div role="status" className="mb-4 px-4 py-3 bg-success/10 border border-success/20 rounded-lg text-sm text-success">
+            {grantSuccess}
+          </div>
+        )}
+        {activeLoading ? (
+          <p role="status" aria-live="polite" className="text-sm text-text-light">불러오는 중...</p>
+        ) : activeUsers.length === 0 ? (
+          <p className="text-sm text-text-light">승인된 사용자가 없습니다.</p>
+        ) : (
+          <ul className="divide-y divide-border border border-border rounded-lg">
+            {activeUsers.map(target => {
+              const nextGrant: UserGrant = target.grant === 'ADMIN' ? 'USER' : 'ADMIN';
+              const isMe = target.userId === user?.userId;
+              return (
+                <li key={target.userNo} className="flex items-center justify-between gap-4 px-4 py-3">
+                  <div>
+                    <p className="text-sm font-medium text-text">
+                      {target.username} <span className="font-normal text-text-light">({target.userId})</span>
+                      {isMe && <span className="ml-1.5 text-xs font-normal text-text-light">· 나</span>}
+                    </p>
+                    <p className="text-xs text-text-light mt-0.5">권한 {target.grant} · 가입일 {formatDate(target.inpDttm)}</p>
+                  </div>
+                  {/* 권한은 다른 계정이 부여해야 하므로 내 계정에는 변경 버튼을 두지 않는다. */}
+                  {!isMe && (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmGrant({ target, grant: nextGrant })}
+                    disabled={changingUserNo !== null}
+                    aria-label={`${target.username}(${target.userId}) 권한을 ${nextGrant}로 변경`}
+                    className="px-4 py-2 border border-border text-text rounded-lg text-sm font-medium hover:bg-bg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {changingUserNo === target.userNo ? '변경 중...' : `${nextGrant}로 변경`}
+                  </button>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
 
       {/* Session info */}
       <div className="bg-card rounded-lg shadow-sm border border-border p-6">
-        <h3 className="text-base font-semibold text-text mb-1">세션 관리</h3>
-        <p className="text-text-light text-sm mb-5">현재 로그인된 세션을 관리합니다</p>
-        <div className="flex items-center justify-between p-4 bg-bg rounded-lg border border-border">
-          <div className="flex items-center gap-3">
+        <h3 className="text-base font-semibold text-text mb-1">로그인 정보</h3>
+        <p className="text-text-light text-sm mb-5">이 브라우저에 로그인된 계정입니다</p>
+        <div className="flex items-center p-4 bg-bg rounded-lg border border-border">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 bg-primary/10 rounded-lg flex items-center justify-center">
               <svg className="w-5 h-5 text-primary" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path
@@ -285,15 +445,13 @@ export default function SettingsPage() {
                 />
               </svg>
             </div>
-            <div>
-              <p className="text-sm font-medium text-text">현재 세션</p>
-              <p className="text-xs text-text-light mt-0.5">현재 기기에서 로그인됨</p>
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-text truncate">
+                {userLoading ? '불러오는 중...' : user ? `${user.username} (${user.userId})` : '사용자 정보를 불러오지 못했습니다'}
+              </p>
+              {user && <p className="text-xs text-text-light mt-0.5">권한: {user.grant}</p>}
             </div>
           </div>
-          <span className="flex items-center gap-1.5 text-xs text-success font-medium">
-            <span className="w-1.5 h-1.5 bg-success rounded-full" />
-            활성
-          </span>
         </div>
         <div className="mt-4">
           <button

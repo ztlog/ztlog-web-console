@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { contentsApi } from '@/lib/api/contents';
@@ -15,6 +15,7 @@ import DraftRestoreBanner from '@/components/DraftRestoreBanner';
 import AutosaveStatus from '@/components/AutosaveStatus';
 import PostSettingsDrawer from '@/components/PostSettingsDrawer';
 import BlogPreview from '@/components/BlogPreview';
+import { Thumbnail, thumbnailFrom, toThumbnailFields } from '@/lib/api/types';
 
 const DRAFT_KEY = 'ztlog:draft:contents:new';
 
@@ -30,12 +31,14 @@ export default function PostCreatePage() {
 
 function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
   const [title, setTitle] = useState('');
-  const [subTitle, setSubTitle] = useState('');
   const [body, setBody] = useState('');
+  // 부제목은 본문에서 파생되는 값이므로 state로 따로 두지 않고 렌더 시 계산
+  const subTitle = useMemo(() => markdownToPlainText(body), [body]);
   const [selectedTags, setSelectedTags] = useState<number[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [selectedCateNo, setSelectedCateNo] = useState<number | null>(null);
+  const [thumbnail, setThumbnail] = useState<Thumbnail | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
   // 서버 초안 번호 — 초안 목록에서 열었거나 한 번 임시저장한 뒤에 채워진다.
@@ -65,6 +68,7 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
         setBody(draft.body ?? '');
         setSelectedCateNo(draft.cateNo ?? null);
         setSelectedTags((draft.tags ?? []).flatMap(t => (t.tagNo ? [t.tagNo] : [])));
+        setThumbnail(thumbnailFrom(draft));
       })
       .catch((e: unknown) => {
         if (cancelled) return;
@@ -77,15 +81,11 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
     return () => { cancelled = true; };
   }, [initialDraftNo, router]);
 
-  useEffect(() => {
-    setSubTitle(markdownToPlainText(body));
-  }, [body]);
-
   // 세션 만료 등으로 작성 내용이 사라지지 않도록 로컬에 자동 임시저장
   useEffect(() => {
     if (draftLoading) return;
-    saveDraft({ title, subTitle, body, cateNo: selectedCateNo, tagNos: selectedTags });
-  }, [draftLoading, title, subTitle, body, selectedCateNo, selectedTags, saveDraft]);
+    saveDraft({ title, subTitle, body, cateNo: selectedCateNo, tagNos: selectedTags, thumbnail });
+  }, [draftLoading, title, subTitle, body, selectedCateNo, selectedTags, thumbnail, saveDraft]);
 
   // 저장하지 않은 내용이 있는 상태로 탭을 닫거나 이동하면 경고
   useEffect(() => {
@@ -101,21 +101,23 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
   function restoreDraft() {
     if (!pendingDraft) return;
     setTitle(pendingDraft.title);
-    setSubTitle(pendingDraft.subTitle);
     setBody(pendingDraft.body);
     setSelectedCateNo(pendingDraft.cateNo);
     setSelectedTags(pendingDraft.tagNos);
+    setThumbnail(pendingDraft.thumbnail ?? null);
     dismissDraft();
   }
 
-  async function buildDraftRequest(no: number | null) {
+  function buildDraftRequest(no: number | null) {
     return {
       draftNo: no ?? undefined,
       title: title.trim(),
       subTitle: subTitle.trim(),
       body,
       cateNo: selectedCateNo,
-      tags: await toDraftTags(selectedTags),
+      tags: toDraftTags(selectedTags),
+      // 초안 저장은 보낸 값으로 덮어쓰므로 썸네일이 없으면 null로 비운다.
+      ...toThumbnailFields(thumbnail),
     };
   }
 
@@ -128,7 +130,7 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
     setError('');
     setNotice('');
     try {
-      const savedNo = await saveContentDraft(await buildDraftRequest(draftNo));
+      const savedNo = await saveContentDraft(buildDraftRequest(draftNo));
       setDraftNo(savedNo);
       setNotice('임시저장했습니다. 임시저장 목록에서 이어서 작성할 수 있습니다.');
     } catch (e: unknown) {
@@ -154,7 +156,7 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
     try {
       if (draftNo !== null) {
         // 서버 초안이 있으면 현재 내용으로 갱신한 뒤 발행한다. 발행하면 백엔드가 초안을 지운다.
-        await saveContentDraft(await buildDraftRequest(draftNo));
+        await saveContentDraft(buildDraftRequest(draftNo));
         await draftsApi.publish(draftNo);
       } else {
         await contentsApi.create({
@@ -163,6 +165,7 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
           body,
           cateNo: selectedCateNo,
           tags: selectedTags.map(tagNo => ({ tagNo })),
+          ...toThumbnailFields(thumbnail),
         });
       }
       clearDraft();
@@ -176,9 +179,9 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
   }
 
   return (
-    <div>
+    <div className="-m-6 p-6 min-h-[calc(100vh-4rem)] bg-card">
       {/* 상단 앱바 */}
-      <div className="sticky top-16 z-20 -mx-6 mb-4 flex items-center justify-between gap-4 border-b border-border bg-bg/95 px-6 py-3 backdrop-blur">
+      <div className="sticky top-16 z-20 -mx-6 mb-4 flex items-center justify-between gap-4 border-b border-border bg-card/95 px-6 py-3 backdrop-blur">
         <Link
           href="/admin/contents"
           className="flex items-center gap-1 text-sm text-text-light hover:text-text transition-colors"
@@ -243,7 +246,7 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
             placeholder="제목을 입력하세요"
             maxLength={100}
             disabled={saving}
-            className="w-full py-2 bg-transparent text-3xl md:text-4xl font-bold text-text placeholder:text-text-light/60 focus:outline-none disabled:opacity-50"
+            className="w-full py-2 bg-transparent text-3xl md:text-4xl leading-normal md:leading-normal font-bold text-text placeholder:text-text-light/60 focus:outline-none disabled:opacity-50"
           />
 
           <TipTapEditor
@@ -271,6 +274,8 @@ function PostCreateForm({ initialDraftNo }: { initialDraftNo: number | null }) {
         onCateNoChange={setSelectedCateNo}
         selectedTags={selectedTags}
         onTagsChange={setSelectedTags}
+        thumbnail={thumbnail}
+        onThumbnailChange={setThumbnail}
         onSubmit={submitPost}
         submitLabel="발행"
         saving={saving}

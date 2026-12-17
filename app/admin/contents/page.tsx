@@ -1,103 +1,168 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Pagination from '@/components/Pagination';
 import ConfirmModal from '@/components/ConfirmModal';
 import { contentsApi } from '@/lib/api/contents';
+import { tagsApi } from '@/lib/api/tags';
 import AlertMessage from '@/components/AlertMessage';
-import { Content, ContentSearchType, isDeletedContent, pageItems, pageTotalElements, pageTotalPages } from '@/lib/api/types';
+import { Content, ContentSearchType, Tag, isDeletedContent, pageItems, pageTotalElements, pageTotalPages } from '@/lib/api/types';
 import DeletedBadge from '@/components/DeletedBadge';
+import { useCategoryList } from '@/lib/hooks/useCategoryList';
+import { flattenCategories } from '@/lib/utils/category';
+
+const SEARCH_TYPES: ContentSearchType[] = ['TITLE_CONTENT', 'TITLE', 'CONTENT', 'TAG'];
+
+function parseSearchType(value: string | null): ContentSearchType {
+  return SEARCH_TYPES.includes(value as ContentSearchType) ? (value as ContentSearchType) : 'TITLE_CONTENT';
+}
+
+function parsePage(value: string | null): number {
+  return value && /^[1-9]\d*$/.test(value) ? Number(value) : 1;
+}
+
+function parseNo(value: string | null): number | null {
+  return value && /^[1-9]\d*$/.test(value) ? Number(value) : null;
+}
+
+/** 목록 URL 조건. cate·tag는 번호로 거르는 필터라 검색어와 함께 쓸 수 있다. */
+interface ListQuery {
+  type: ContentSearchType;
+  q: string;
+  cateNo: number | null;
+  tagNo: number | null;
+  page?: number;
+}
+
+/** 목록 조회 결과. 어떤 조회 조건(key)의 결과인지 함께 저장해, 조건이 바뀌면 로딩 중으로 본다. */
+interface ListResult {
+  key: string;
+  posts: Content[];
+  totalCount: number;
+  totalPages: number;
+  error: string;
+}
 
 export default function PostsListPage() {
   const searchParams = useSearchParams();
-  const [posts, setPosts] = useState<Content[]>([]);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchType, setSearchType] = useState<ContentSearchType>('TITLE_CONTENT');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const router = useRouter();
+  // 검색 조건은 URL(?type=&q=&cate=&tag=&page=)이 기준이다. 헤더 검색·필터·태그 클릭·페이지 이동 모두 URL을 바꿔 다시 조회한다.
+  const appliedQuery = (searchParams.get('q') ?? '').trim();
+  const appliedType = parseSearchType(searchParams.get('type'));
+  const appliedCateNo = parseNo(searchParams.get('cate'));
+  const appliedTagNo = parseNo(searchParams.get('tag'));
+  const currentPage = parsePage(searchParams.get('page'));
+  const [reloadKey, setReloadKey] = useState(0);
+  const requestKey = `${appliedType}|${appliedQuery}|${appliedCateNo}|${appliedTagNo}|${currentPage}|${reloadKey}`;
+  const applied: ListQuery = { type: appliedType, q: appliedQuery, cateNo: appliedCateNo, tagNo: appliedTagNo };
+
+  // 입력 중인 검색어·검색 조건. URL이 바뀌면(헤더 검색, 뒤로 가기 등) 그 값으로 맞춘다.
+  const [searchQuery, setSearchQuery] = useState(appliedQuery);
+  const [searchType, setSearchType] = useState<ContentSearchType>(appliedType);
+  const [syncedUrl, setSyncedUrl] = useState(`${appliedType}|${appliedQuery}`);
+  if (syncedUrl !== `${appliedType}|${appliedQuery}`) {
+    setSyncedUrl(`${appliedType}|${appliedQuery}`);
+    setSearchQuery(appliedQuery);
+    setSearchType(appliedType);
+  }
+
+  const [result, setResult] = useState<ListResult | null>(null);
+  const [allTags, setAllTags] = useState<Tag[]>([]);
+  const [tagsError, setTagsError] = useState('');
+  const { categories, error: categoryError } = useCategoryList();
+  const flatCategories = flattenCategories(categories);
+  const [deleteError, setDeleteError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
 
-  async function loadPosts(page: number = 1) {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await contentsApi.getList(page);
-      if (res.data) {
-        const data = res.data;
-        const postList = pageItems(data);
-        setPosts(postList);
-        setTotalCount(pageTotalElements(data, postList.length));
-        setTotalPages(pageTotalPages(data, postList.length));
-      }
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function searchPosts(type: ContentSearchType, query: string, page: number = 1) {
-    setLoading(true);
-    setError('');
-    try {
-      const res = await contentsApi.search(type, query, page);
-      if (res.data) {
-        const data = res.data;
-        const postList = pageItems(data);
-        setPosts(postList);
-        setTotalCount(pageTotalElements(data, postList.length));
-        setTotalPages(pageTotalPages(data, postList.length));
-      }
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '오류가 발생했습니다.');
-    } finally {
-      setLoading(false);
-    }
-  }
+  const loading = result?.key !== requestKey;
+  const posts = loading ? [] : result.posts;
+  const totalCount = result?.totalCount ?? 0;
+  const totalPages = result?.totalPages ?? 1;
+  const error = deleteError || (!loading ? result.error : '');
 
   useEffect(() => {
-    const q = searchParams.get('q') ?? '';
-    const t = (searchParams.get('type') as ContentSearchType) ?? 'TITLE_CONTENT';
-    if (q) {
-      setSearchQuery(q);
-      setSearchType(t);
-      searchPosts(t, q, 1);
-    } else {
-      loadPosts(1);
+    let cancelled = false;
+    const filter = { cateNo: appliedCateNo, tagNo: appliedTagNo };
+    const request = appliedQuery
+      ? contentsApi.search(appliedType, appliedQuery, currentPage, filter)
+      : contentsApi.getList(currentPage, filter);
+    request
+      .then(res => {
+        if (cancelled) return;
+        const postList = res.data ? pageItems(res.data) : [];
+        setResult({
+          key: requestKey,
+          posts: postList,
+          totalCount: res.data ? pageTotalElements(res.data, postList.length) : 0,
+          totalPages: res.data ? pageTotalPages(res.data, postList.length) : 1,
+          error: '',
+        });
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        setResult({ key: requestKey, posts: [], totalCount: 0, totalPages: 1, error: e instanceof Error ? e.message : '오류가 발생했습니다.' });
+      });
+    return () => { cancelled = true; };
+  }, [appliedType, appliedQuery, appliedCateNo, appliedTagNo, currentPage, requestKey]);
+
+  // 태그 필터 드롭다운에 쓸 전체 태그 목록
+  useEffect(() => {
+    let cancelled = false;
+    tagsApi.getAll()
+      .then(tags => { if (!cancelled) setAllTags(tags); })
+      .catch((e: unknown) => { if (!cancelled) setTagsError(e instanceof Error ? e.message : '태그 목록을 불러오지 못했습니다.'); });
+    return () => { cancelled = true; };
+  }, []);
+
+  function navigate({ type, q, cateNo, tagNo, page = 1 }: ListQuery) {
+    const params = new URLSearchParams();
+    const query = q.trim();
+    if (query) {
+      params.set('type', type);
+      params.set('q', query);
     }
-  }, [searchParams]);
+    if (cateNo) params.set('cate', String(cateNo));
+    if (tagNo) params.set('tag', String(tagNo));
+    if (page > 1) params.set('page', String(page));
+    const qs = params.toString();
+    setDeleteError('');
+    router.push(qs ? `/admin/contents?${qs}` : '/admin/contents');
+  }
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
-    setCurrentPage(1);
-    if (searchQuery.trim()) {
-      searchPosts(searchType, searchQuery, 1);
-    } else {
-      loadPosts(1);
-    }
+    navigate({ ...applied, type: searchType, q: searchQuery });
   }
 
-  function handlePageChange(page: number) {
-    setCurrentPage(page);
-    if (searchQuery.trim()) {
-      searchPosts(searchType, searchQuery, page);
-    } else {
-      loadPosts(page);
-    }
+  /** 태그 칩 클릭. 이미 적용된 태그를 다시 누르면 필터를 해제한다. */
+  function toggleTagFilter(tagNo: number) {
+    navigate({ ...applied, tagNo: appliedTagNo === tagNo ? null : tagNo });
   }
+
+  function resetSearch() {
+    setSearchQuery('');
+    setSearchType('TITLE_CONTENT');
+    navigate({ type: 'TITLE_CONTENT', q: '', cateNo: null, tagNo: null });
+  }
+
+  const filtered = !!(appliedQuery || appliedCateNo || appliedTagNo);
+  const appliedCateName = flatCategories.find(c => c.cateNo === appliedCateNo)?.cateNm;
+  const appliedTagName = allTags.find(t => t.tagNo === appliedTagNo)?.tagName;
+  const filterLabel = [
+    appliedCateNo && `${appliedCateName ?? `#${appliedCateNo}`} 카테고리`,
+    appliedTagNo && `#${appliedTagName ?? appliedTagNo} 태그`,
+    appliedQuery && `'${appliedQuery}' 검색`,
+  ].filter(Boolean).join(' · ');
 
   async function deletePost(ctntNo: number) {
-    setError('');
+    setDeleteError('');
     try {
       await contentsApi.delete(ctntNo);
-      await loadPosts(currentPage);
+      setReloadKey(k => k + 1);
     } catch (e: unknown) {
-      setError('삭제 실패: ' + (e instanceof Error ? e.message : '오류가 발생했습니다.'));
+      setDeleteError('삭제 실패: ' + (e instanceof Error ? e.message : '오류가 발생했습니다.'));
     } finally {
       setConfirmDelete(null);
     }
@@ -107,7 +172,7 @@ export default function PostsListPage() {
     <div>
       {confirmDelete !== null && (
         <ConfirmModal
-          message="정말 삭제하시겠습니까?"
+          message={'게시물을 휴지통으로 이동하시겠습니까?\n휴지통에서 복구하거나 완전 삭제할 수 있으며, 30일이 지나면 자동으로 완전 삭제됩니다.'}
           onConfirm={() => deletePost(confirmDelete)}
           onCancel={() => setConfirmDelete(null)}
         />
@@ -117,7 +182,9 @@ export default function PostsListPage() {
       <div className="flex flex-col gap-4 mb-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-text">게시물 관리</h1>
-          <p className="mt-1 text-sm text-text-light">총 {totalCount}개의 게시물</p>
+          <p className="mt-1 text-sm text-text-light">
+            {filtered ? `${filterLabel} 결과 ${totalCount}개` : `총 ${totalCount}개의 게시물`}
+          </p>
         </div>
         <Link
           href="/admin/contents/new"
@@ -144,9 +211,9 @@ export default function PostsListPage() {
             <option value="TITLE_CONTENT">제목+내용</option>
             <option value="TITLE">제목</option>
             <option value="CONTENT">내용</option>
-            <option value="TAG">태그</option>
+            <option value="TAG">태그명</option>
           </select>
-          <div className="flex items-center flex-1 px-3 py-2 border rounded-lg bg-bg border-border">
+          <div className="flex items-center flex-1 min-w-0 px-3 py-2 border rounded-lg bg-bg border-border">
             <label htmlFor="post-search-query" className="sr-only">검색어</label>
             <svg
               className="flex-shrink-0 w-4 h-4 mr-2 text-text-light"
@@ -167,7 +234,7 @@ export default function PostsListPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="검색어를 입력하세요..."
+              placeholder={searchType === 'TAG' ? '태그명 일부를 입력하세요...' : '검색어를 입력하세요...'}
               className="w-full text-sm bg-transparent border-none outline-none text-text"
             />
           </div>
@@ -177,16 +244,49 @@ export default function PostsListPage() {
           >
             검색
           </button>
-          {searchQuery && (
+          {(searchQuery || filtered) && (
             <button
               type="button"
-              onClick={() => { setSearchQuery(''); loadPosts(1); setCurrentPage(1); }}
+              onClick={resetSearch}
               className="px-4 py-2 text-sm transition-colors border rounded-lg border-border text-text-light hover:bg-bg"
             >
               초기화
             </button>
           )}
         </form>
+        <div className="flex flex-wrap gap-2 px-4 pb-4">
+          <label htmlFor="post-filter-cate" className="sr-only">카테고리 필터</label>
+          <select
+            id="post-filter-cate"
+            value={appliedCateNo ?? ''}
+            onChange={(e) => navigate({ ...applied, cateNo: parseNo(e.target.value) })}
+            className="px-3 py-2 text-sm border rounded-lg outline-none border-border text-text bg-bg"
+          >
+            <option value="">{categoryError ? '카테고리를 불러오지 못했습니다' : '전체 카테고리'}</option>
+            {appliedCateNo && !appliedCateName && <option value={appliedCateNo}>#{appliedCateNo}</option>}
+            {flatCategories.map(cat => (
+              <option key={cat.cateNo} value={cat.cateNo}>
+                {'\u00a0\u00a0'.repeat(cat._depth)}{cat.cateNm}
+              </option>
+            ))}
+          </select>
+          <label htmlFor="post-filter-tag" className="sr-only">태그 필터</label>
+          <select
+            id="post-filter-tag"
+            value={appliedTagNo ?? ''}
+            onChange={(e) => navigate({ ...applied, tagNo: parseNo(e.target.value) })}
+            className="px-3 py-2 text-sm border rounded-lg outline-none border-border text-text bg-bg"
+          >
+            <option value="">{tagsError ? '태그 목록을 불러오지 못했습니다' : '전체 태그'}</option>
+            {/* URL로 들어온 태그가 목록에 없더라도(삭제된 태그 등) 현재 조건을 보여준다. */}
+            {appliedTagNo && !appliedTagName && <option value={appliedTagNo}>#{appliedTagNo}</option>}
+            {allTags.map(tag => (
+              <option key={tag.tagNo} value={tag.tagNo}>
+                {tag.tagName}{tag.tagCount !== undefined ? ` (${tag.tagCount})` : ''}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {error && <AlertMessage message={error} />}
@@ -232,6 +332,27 @@ export default function PostsListPage() {
                         )}
                         {deleted && <DeletedBadge />}
                       </div>
+                      {(post.tags?.length ?? 0) > 0 && (
+                        <ul className="flex flex-wrap gap-1 mt-1.5" aria-label={`${post.title} 태그`}>
+                          {post.tags!.map(tag => {
+                            const active = appliedTagNo === tag.tagNo;
+                            return (
+                              <li key={tag.tagNo}>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleTagFilter(tag.tagNo)}
+                                  aria-pressed={active}
+                                  title={active ? '태그 필터 해제' : `'${tag.tagName}' 태그로 필터`}
+                                  className={`px-2 py-0.5 rounded-full text-xs transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-1
+                                    ${active ? 'bg-primary text-white' : 'bg-primary/10 text-primary hover:bg-primary/20'}`}
+                                >
+                                  #{tag.tagName}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
                     </td>
                     <td className="px-6 py-3.5">
                       <span className="text-sm text-text-light">{post.inpUser || '-'}</span>
@@ -244,7 +365,6 @@ export default function PostsListPage() {
                     </td>
                     <td className="px-6 py-3.5">
                       {deleted ? (
-                        // 삭제된 글은 수정·재삭제 요청이 모두 404가 되므로 액션을 노출하지 않는다.
                         <span className="text-sm text-text-light" aria-label="삭제된 게시물은 수정할 수 없습니다">-</span>
                       ) : (
                       <div className="flex items-center gap-2">
@@ -295,7 +415,7 @@ export default function PostsListPage() {
           )}
 
           <div className="px-6 py-4 border-t border-border">
-            <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={handlePageChange} />
+            <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={(page) => navigate({ ...applied, page })} />
           </div>
         </div>
       )}

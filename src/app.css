@@ -1,17 +1,24 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #f5f7fa;
+  /* Palette derived from the logo (public/logo.png): slate #303841 on off-white #f2f2f2. */
+  --color-bg: #f3f4f6;
   --color-card: #ffffff;
-  --color-sidebar: #1a1a2e;
-  /* primary/danger/success — darkened so 14px white text on the solid fill and the
-     colored-text-on-10%-tint patterns both clear WCAG AA 4.5:1 (was #4e73df / #e74a3b / #1cc88a) */
-  --color-primary: #4062c9;
-  --color-primary-hover: #33509c;
-  --color-text: #333333;
-  /* #6b6f80 — darkened from #858796 to meet WCAG AA 4.5:1 contrast on white/card backgrounds */
-  --color-text-light: #6b6f80;
-  --color-border: #e3e6f0;
+  /* matches the logo's circle fill so the logo blends into the sidebar */
+  --color-sidebar: #303841;
+  --color-sidebar-hover: #3a434e;
+  --color-sidebar-active: #444f5b;
+  /* light accent for indicators on the dark sidebar (primary is only 1.7:1 there);
+     5.4:1 on --color-sidebar, 3.8:1 on --color-sidebar-active */
+  --color-sidebar-accent: #8fb3d1;
+  /* slate blue — white text on the fill is 7.0:1, primary text on a 10% tint is 6.1:1.
+     danger/success keep their earlier WCAG-tuned values. */
+  --color-primary: #3e5c76;
+  --color-primary-hover: #2f4759;
+  --color-text: #2b323a;
+  /* 5.6:1 on white, 5.1:1 on --color-bg */
+  --color-text-light: #5f6873;
+  --color-border: #dde1e6;
   --color-success: #12724f;
   --color-warning: #f6c23e;
   --color-danger: #c62d1b;
