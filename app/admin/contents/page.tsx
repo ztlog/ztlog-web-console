@@ -172,7 +172,7 @@ export default function PostsListPage() {
     <div>
       {confirmDelete !== null && (
         <ConfirmModal
-          message={'게시물을 휴지통으로 이동하시겠습니까?\n휴지통에서 복구하거나 완전 삭제할 수 있습니다.'}
+          message={'게시물을 휴지통으로 이동하시겠습니까?\n휴지통에서 복구하거나 완전 삭제할 수 있으며, 30일이 지나면 자동으로 완전 삭제됩니다.'}
           onConfirm={() => deletePost(confirmDelete)}
           onCancel={() => setConfirmDelete(null)}
         />

@@ -216,7 +216,7 @@ export default function TrashListPage() {
 
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-text">휴지통</h1>
-        <p className="mt-1 text-sm text-text-light">삭제된 게시물 {totalCount}개 · 복구하거나 완전히 삭제할 수 있습니다.</p>
+        <p className="mt-1 text-sm text-text-light">삭제된 게시물 {totalCount}개 · 복구하거나 완전히 삭제할 수 있습니다. 삭제한 지 30일이 지나면 자동으로 완전 삭제됩니다.</p>
       </div>
 
       {error && <AlertMessage message={error} />}
